@@ -23,6 +23,20 @@ Open the manager on a separate workspace or monitor and leave it running. Copy t
 
 The progress bar and guide transitions use [Blood’s motion library](https://github.com/anomalyco/blood/tree/v0.0.22/pkg/motion). For immediate changes without springs or fades, run `BAO_REDUCED_MOTION=1 ./path-of-bao`.
 
+## Characters and builds
+
+1. Choose **Character** or use **+ New** with the exact in-game name. The previous guide and checklist are available under **Unassigned**.
+2. Paste a code, open a guide or choose from **Build**. Builds already associated with this character come first. A **+** before a build means it will start a separate checklist for this character. Importing the same source again restores its progress.
+3. Each character remembers its last build. Each character and build pair keeps independent rows, stages and checks. Choosing a character without a build hides the HUD and releases navigation shortcuts.
+
+At startup and when selecting **Game folder**, Path of Bao reads PoE2’s `active_builds` from `poe2_production_Config.ini`. It imports available local files from `BuildPlanner` and keeps the characters even when their files are missing. Choosing another guide overrides the planner selection. These actions leave the game files untouched.
+
+**Follow** is optional. The app reads the last 4 MiB of the client log for known characters’ last observed levels and classes, then checks new lines every two seconds. For the Lutris layout it looks for `logs/Client.txt` in the Wine prefix. Override the path with `BAO_CLIENT_LOG=/absolute/path/to/Client.txt`. Only English system level-up lines are recognized. The app saves the resulting levels and classes, never the log or chat.
+
+With Follow on, a new level-up for a saved character switches to their build. The highest matching level label in the current section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Select the character yourself on login or character change. Loading planner files and historical level messages cannot reliably identify the current player.
+
+## Overlay controls
+
 Switch to the game and press **Ctrl+Alt+B**. The overlay appears on the visible game's monitor or at the right of the primary display if the game isn't visible. Toggle again to reposition after changing monitors. Only run one instance at a time.
 
 | Hold Ctrl+Alt and press | Action |
@@ -34,9 +48,9 @@ Switch to the game and press **Ctrl+Alt+B**. The overlay appears on the visible 
 | Enter | Check or uncheck the current entry |
 | Home / End | Scroll long details |
 
-Navigation shortcuts are global while the overlay is visible. Closing the manager releases the shortcuts. The last source, chosen folder and per-build checks are saved in `$XDG_STATE_HOME/path-of-bao/state.json` (normally under `~/.local/state`). Treat this file as private.
+Navigation shortcuts are global while the overlay is visible. Closing the manager releases the shortcuts. Profiles, selections and progress live in `$XDG_STATE_HOME/path-of-bao/state.json` (normally under `~/.local/state`). Each distinct guide source is stored once in a sibling `.guide` file. Keep the whole directory private and back it up together.
 
-Progress is manual. The guide uses available skill and item sets, equipped slots, tree specifications and note paragraphs. Passive changes compare successive specifications. Exported node IDs do not imply a leveling order. The overlay does not simulate damage or reconstruct an interactive tree.
+Checklist completion is manual. The guide uses available skill and item sets, equipped slots, tree specifications and note paragraphs. Passive changes compare successive specifications. Exported node IDs do not imply a leveling order. The overlay does not simulate damage or reconstruct an interactive tree.
 
 ## Install files in the game
 

@@ -57,3 +57,24 @@ test "only fresh system levels for known characters can trigger following" {
         assert read_levels(mut t, mut saved).is_empty()
     }
 }
+
+test "follow explicit character level milestones without checking off stages" {
+    assert milestone("Levels 1–12", 13) == 0
+    assert milestone("Lv. 14-22", 17) == 14
+    assert milestone("Act 1", 17) == 0
+    assert milestone("Level 20", 17) == 0
+    let s = Session { saved: Saved { character: "Hero" } }
+    s.saved.profiles.insert("Hero", Character { level: 17 })
+    let rows: Vec<Row> = [Row { title: "Bow" }]
+    let guide = Guide { sections: [Section { title: "Gear", stages: [
+        Stage { title: "Level 1", rows: rows.clone() },
+        Stage { title: "Level 15", rows: rows.clone() },
+        Stage { title: "Level 35", rows: move rows },
+    ] }] }
+    activate(mut s, move guide, "example")
+    assert s.stage == 0 && !follow_stage(mut s)
+    s.saved.follow = true
+    assert follow_stage(mut s) && s.stage == 1
+    assert !done(s, 0)
+    assert !follow_stage(mut s)
+}

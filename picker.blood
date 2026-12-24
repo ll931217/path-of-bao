@@ -160,7 +160,10 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
             message(ui, c"Enter a character name without spaces or path separators.", true)
             return true
         }
-        let _ = register_character(mut s.saved, typed)
+        if register_character(mut s.saved, typed) {
+            let history = Tracker { path: ui.picker.tracker.path.clone() }
+            let _ = read_levels(mut history, mut s.saved)
+        }
         let name = profile_name(s.saved, typed)
         choose_character(mut ui, mut s, mut keys, name, names)
         return true
@@ -181,7 +184,15 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     let follow = Gtk.checked(ui.picker.follow) != 0
     if follow != s.saved.follow {
         s.saved.follow = follow
-        message(ui, if follow { c"Following saved characters on level-up. Select manually after login." } else { c"Manual character selection." }, false)
+        if follow_stage(mut s) {
+            rebuild(mut ui, s)
+            update_view(mut ui, s)
+        }
+        if follow && ui.picker.tracker.inode == 0 {
+            message(ui, c"Log unavailable. Set BAO_CLIENT_LOG to the full path of Client.txt.", true)
+        } else {
+            message(ui, if follow { c"Following saved characters on level-up. Select manually after login." } else { c"Manual character selection." }, false)
+        }
         save_progress(ui, mut s)
     }
     let now = Gtk.now()
@@ -193,7 +204,10 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
         choose_character(mut ui, mut s, mut keys, name, names)
     } else {
         refresh_picker(mut ui.picker, s)
-        if name == s.saved.character && !s.guide.sections.is_empty() { update_view(mut ui, s) }
+        if name == s.saved.character && !s.guide.sections.is_empty() {
+            if follow_stage(mut s) { rebuild(mut ui, s) }
+            update_view(mut ui, s)
+        }
         save_progress(ui, mut s)
     }
     true

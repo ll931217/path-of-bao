@@ -65,13 +65,55 @@ priv fn select_section(mut s: Session, index: u64) {
     s.record.section = s.guide.sections[s.section].title.clone()
     let stage = s.record.positions.get(s.record.section) ?? 0
     select_stage(mut s, stage)
+    let _ = follow_stage(mut s)
 }
+
+// Only explicit level milestones are comparable. Campaign and gear labels remain manual.
+priv fn milestone(title: str, level: u64) -> u64 {
+    let value = std.text.ascii_lower_str(title.trim())
+    for prefix in ["level ", "levels ", "lvl ", "lv ", "lv. "] {
+        if !value.starts_with(prefix) { continue }
+        let rest = value[prefix.len()..value.len()].trim()
+        let end: u64 = 0
+        while end < rest.len() && rest.byte(end) >= 48 && rest.byte(end) <= 57 { end += 1 }
+        let low = std.num.parse_u64(rest[0..end]) ?? return 0
+        if low == 0 || low > level { return 0 }
+        let suffix = rest[end..rest.len()].trim().replace("–", "-")
+        if suffix.starts_with("-") {
+            let upper = suffix[1..suffix.len()].trim()
+            let n: u64 = 0
+            while n < upper.len() && upper.byte(n) >= 48 && upper.byte(n) <= 57 { n += 1 }
+            if n > 0 && level > (std.num.parse_u64(upper[0..n]) ?? 0) { return 0 }
+        }
+        return low
+    }
+    0
+}
+
+priv fn follow_stage(mut s: Session) -> bool {
+    if !s.saved.follow || s.saved.character.is_empty() || s.guide.sections.is_empty() { return false }
+    let profile = s.saved.profiles.get(s.saved.character) ?? return false
+    if profile.level == 0 { return false }
+    let best: u64 = 0
+    let target = s.stage
+    for i in 0..s.guide.sections[s.section].stages.len() {
+        let mark = milestone(s.guide.sections[s.section].stages[i].title, profile.level)
+        if mark > best {
+            best = mark
+            target = i
+        }
+    }
+    if target == s.stage { return false }
+    select_stage(mut s, target)
+    true
+}
+
 
 priv fn activate(mut s: Session, move guide: Guide, source: str) {
     remember(mut s)
     s.guide = move guide
     s.saved.source = strip_bom(source)
-    s.digest = std.enc.hex_str(std.crypto.sha256(s.saved.source))
+    s.digest = source_digest(s.saved.source)
     let profile = s.saved.profiles.get(s.saved.character) ?? Character {}
     profile.selected = s.digest.clone()
     s.saved.profiles.insert(s.saved.character.clone(), move profile)
