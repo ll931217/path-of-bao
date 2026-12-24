@@ -20,7 +20,7 @@ The app loads Anton and OpenMono privately from the data directory and falls bac
 
 Run `--fetch-tree` once, including when upgrading from an older names-only cache. It uses `curl` to download the pinned [PoB2 1.0](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/1_0/tree.json) and [0.4](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/0_4/tree.json) trees, verifies their hashes and caches names, positions and connections. Unsupported versions, PoE1 and unmapped nodes remain available in **List**. Run `--fetch-gems` once to verify and cache the [PoB2 1.0 gem names](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/Data/Gems.lua) for skill scans. All downloads are pinned and hash-checked. Scanning and following characters work offline.
 
-Open the manager on a separate workspace or monitor and leave it running. Choose **Help** in the top bar for the in-app guide to Follow, passive tracking, scans and shortcuts. Press **Esc** or click outside the menu to close it. Copy the export code from Path of Building and click **Paste PoB code**. This also accepts long or multiline exports. Links require the underlying code. **Open build** also accepts local XML, text codes and PoE2 planner files. To start with a specific guide, use `./path-of-bao --hud "/path/to/guide.build"`.
+Open the manager on a separate workspace or monitor and leave it running. Choose **Help** in the top bar for the in-app guide to character tracking, gem changes, scans and shortcuts. Press **Esc** or click outside the menu to close it. Copy the export code from Path of Building and click **Paste PoB code**. This also accepts long or multiline exports. Links require the underlying code. **Open build** also accepts local XML, text codes and PoE2 planner files. To start with a specific guide, use `./path-of-bao --hud "/path/to/guide.build"`.
 
 The progress bar and guide transitions use [Blood’s motion library](https://github.com/anomalyco/blood/tree/v0.0.22/pkg/motion). For immediate changes without springs or fades, run `BAO_REDUCED_MOTION=1 ./path-of-bao`.
 
@@ -32,21 +32,21 @@ The progress bar and guide transitions use [Blood’s motion library](https://gi
 
 At startup and when selecting **Game folder**, Path of Bao reads PoE2’s `active_builds` from `poe2_production_Config.ini`. It imports available local files from `BuildPlanner` and keeps the characters even when their files are missing. Choosing another guide overrides the planner selection. These actions leave the game files untouched.
 
-**Follow** is optional. Turn it on to scan the focused game once when you press **C** (Character), **G** (Skills) or **P** (Passives). Turn it off for manual scans only. This also turns off automatic character, stage and passive updates. The app reads the last 4 MiB of the client log for known characters’ last observed levels and classes. With Follow on, it checks for new lines every half second. With Follow off, it checks for level updates every two seconds. For the Lutris layout it looks for `logs/Client.txt` in the Wine prefix. Override the path with `BAO_CLIENT_LOG=/absolute/path/to/Client.txt`. Detection uses English system messages. The app saves the resulting levels, classes and guide progress. It does not store log lines or chat.
+**Tracking starts automatically** when you launch Path of Bao, including after upgrading from a version with Follow turned off. With the game focused, **C** (Character), **G** (Skills) and **P** (Passives) each trigger one scan. The app reads the last 4 MiB of the client log for known characters’ last observed levels and classes, then checks for new lines every half second. For the Lutris layout it looks for `logs/Client.txt` in the Wine prefix. Override the path with `BAO_CLIENT_LOG=/absolute/path/to/Client.txt`. Detection uses English system messages. The app saves the resulting levels, classes and guide progress. It does not store log lines or chat.
 
-With Follow on, a fresh level-up or death notice for a saved character switches to their build. The highest matching level label in each section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Historical messages never switch profiles.
+A fresh level-up or death notice for a saved character switches to their build. The highest matching level label in each section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Historical messages never switch profiles.
 
 ## Following a passive tree
 
 Skills, Gear and Passives share one page. Click a section heading or a row to focus it in the compact HUD. Each section has its own stage selector when multiple stages exist. Drag the dividers between columns and rows to resize the panes, including Notes and Equipped. Divider positions survive stage and build changes until you quit.
 
 - A red ring marks the next reachable point. Red nodes are already taken and white nodes are planned. Scroll over the map to zoom around the pointer or use **−** and **+**. Drag the background to pan. **Center** returns to your selection and **Overview** fits the route on screen. Click a planned node to inspect it, **Next** to return to the recommendation, or **Ascendancy** to inspect a separate ascendancy point.
-- With **Follow** on, spend the point in game and leave the tree open. The overlay updates when the client confirms the allocation. For manual tracking, click **Mark taken** or press **Ctrl+Alt+Enter** with Passives focused in the HUD. To correct a manual check, select the node and choose **Undo**, or toggle it in **List**.
+- Spend the point in game and leave the tree open. The overlay updates when the client confirms the allocation. For manual tracking, click **Mark taken** or press **Ctrl+Alt+Enter** with Passives focused in the HUD. To correct a manual check, select the node and choose **Undo**, or toggle it in **List**.
 - The app uses guide order to choose among connected candidates. A PoB export can contain a final set of nodes without an author-specified leveling order. Review refunds, weapon-set changes and disconnected nodes in **List**. The app never spends a point for you.
 
 ### Track new points without reopening the tree
 
-1. Select your character, build and passive stage, then enable **Follow**. After a detected login, confirm your character using **C** in game or the character picker. Passive notices do not include your character name.
+1. Select your character, build and passive stage. After a detected login, confirm your character using **C** in game or the character picker. Passive notices do not include your character name.
 2. Allocate or refund points in PoE2 as usual. Path of Bao reads fresh success messages from `Client.txt`, matches their IDs to the active stage and saves the checks for this character and build. The HUD and manager focus Passives and show the next reachable point. This also works with the HUD hidden or the tree zoomed in. No screenshot or extra keypress is needed.
 3. If a point is missing, check **Game folder** and the English client log path above. Use **List** to correct individual entries or scan the tree for points spent before tracking began. **Undo scan** preserves checks later confirmed by the log.
 
@@ -55,8 +55,8 @@ Tracking skips historical messages, unresolved logins, off-plan points and ambig
 ### Scan allocated passives
 
 1. Select or scan the correct character and build. The passive tree itself does not identify your character.
-2. Open the in-game passive tree with **P**. With **Follow** on, this starts a scan. Zoom out until the central portrait, the bright star on its rim and a continuous path of at least three allocated regular nodes are visible. Move the pointer away from the path to dismiss tooltips.
-3. If you adjusted the view or **Follow** is off, press **Ctrl+Alt+G** to scan the current view. Path of Bao matches the star, portrait and lit node positions against the build's tree, checks the matching planned passives, and focuses the next reachable point. Review the result in **List**. **Undo scan** removes just the checks added by the most recent scan that added points to this character and build.
+2. Press **P** to open the in-game passive tree and scan it. Zoom out until the central portrait, the bright star on its rim and a continuous path of at least three allocated regular nodes are visible. Move the pointer away from the path to dismiss tooltips.
+3. If you adjusted the view, press **Ctrl+Alt+G** to scan the current view. Path of Bao matches the star, portrait and lit node positions against the build's tree, checks the matching planned passives, and focuses the next reachable point. Review the result in **List**. **Undo scan** removes just the checks added by the most recent scan that added points to this character and build.
 
 Only regular passives connected to the visible start can be detected. Partly hidden paths, different tree versions, very small nodes, search highlights and unusual display settings can cause misses or false matches. Clear any search, adjust the zoom and scan again. Scans never uncheck points. Correct individual checks manually after a refund. Check ascendancy and weapon-set changes separately.
 
@@ -64,13 +64,20 @@ Level-ups can change the stage. Skill scans do not update passive progress. If y
 
 ## Login and equipped gems
 
-Enable **Follow** and show the overlay before logging in. When the English PoE2 log records a login connection followed by the first instance, the HUD asks which saved character you chose. Scan your character as described below or hold **Ctrl+Alt**, cycle with **Left / Right** and press **Enter** to confirm. With the HUD hidden, press **C** in game or use the manager’s character picker. A zone change alone won't trigger the prompt. If you change characters without reconnecting to the login server, use the picker.
+Show the overlay before logging in. When the English PoE2 log records a login connection followed by the first instance, the HUD asks which saved character you chose. Scan your character as described below or hold **Ctrl+Alt**, cycle with **Left / Right** and press **Enter** to confirm. With the HUD hidden, press **C** in game or use the manager’s character picker. A zone change alone won't trigger the prompt. If you change characters without reconnecting to the login server, use the picker.
 
 The login lines do not include your name or equipped gems. Direct account access requires [a registered GGG application](https://www.pathofexile.com/developer/docs). Path of Bao works locally and does not ask for credentials.
 
+### How gem changes are detected
+
+The PoE2 logs tested here recorded passive changes but provided no reliable gem equip or removal notices. Path of Bao compares two kinds of updates separately for each character.
+
+- **Skills scans** compare visible skill names. **Newly visible** and **Out of view** can also result from scrolling or text recognition. A missing tooltip never counts as a removed support. Press **Ctrl+Alt+G** to rescan while Skills stays open.
+- **Link gems** compares successive valid snapshots from your character export. The first sets the baseline. Refresh the same file after changing gems. The manager and visible HUD report **Equipped** and **Unequipped** for changes in skill and support counts. Moving a support between skills or changing only its level, quality or notes does not count as a swap. The snapshot changes only when the file is refreshed.
+
 ### Scan the focused game
 
-1. Save the exact name of each character in the manager. With **Follow** on, press **C** in game to open **Character**. A unique match selects that profile and its last build. After a detected login, confirm or scan your character before scanning skills. A matching level-up or death also resolves the login automatically with Follow enabled.
+1. Save the exact name of each character in the manager. Press **C** in game to open **Character**. A unique match selects that profile and its last build. After a detected login, confirm or scan your character before scanning skills. A matching level-up or death also resolves the login automatically.
 2. Press **G** to open **Skills**. **Equipped → Last scan** shows the recognized names for the selected character. To include a support gem, hover it and press **Ctrl+Alt+G** while the tooltip is visible. Each successful skills scan replaces just the previous scan for that character. An empty result leaves it intact.
 3. Check the result against the panel. The scanner expects English text, Latin character names of at least three letters or digits, and the default left-side keyboard and mouse layout. UI scaling, letterboxing, scrolling and obscured text can cause misses. Icons alone cannot identify supports. The scan does not infer support tiers, levels or links. Use a linked export for those details.
 
@@ -83,7 +90,7 @@ Following [GGG’s overlay rules](https://www.pathofexile.com/developer/docs), t
 **Link gems** watches one file at a time and stores a separate read-only **Equipped** snapshot for each character.
 
 - **Path of Building 2** — Import your actual character into PoB, save the XML or put its exported code in a text file, select the matching character in Path of Bao and click **Link gems**. Choose that file. The active skill set stays bound to this character. Refresh the character in PoB and save to the same path to update. A planned guide can look identical to a character export, so only link a build that reflects what you have equipped.
-- **Character JSON** — If you already have a local [Get Character response](https://www.pathofexile.com/developer/docs/reference#characters) for PoE2, choose its JSON file. The initial link opens the named character. On subsequent file changes, **Follow** switches profiles automatically when `character.current` is true. The file must include `character.skills`, with supports inside each skill’s `socketedItems`. An external source must keep this file up to date. Path of Bao does not fetch it.
+- **Character JSON** — If you already have a local [Get Character response](https://www.pathofexile.com/developer/docs/reference#characters) for PoE2, choose its JSON file. The initial link opens the named character. On subsequent file changes, Path of Bao switches profiles automatically when `character.current` is true. The file must include `character.skills`, with supports inside each skill’s `socketedItems`. An external source must keep this file up to date. Path of Bao does not fetch it.
 
 The app checks the linked file every two seconds. An unchanged file cannot identify a new login. Missing or incomplete exports leave the last valid snapshot in place. Use **Link gems → Stop watching** to disconnect the file and keep saved snapshots. Viewing equipped skills leaves your planned skills and checklist intact.
 

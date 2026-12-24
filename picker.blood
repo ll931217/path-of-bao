@@ -197,7 +197,8 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     ui.picker.tracker.login = false
     // Enter can confirm character selection before the first instance loads.
     if login { reset_panels(mut keys.panels) }
-    if now >= ui.picker.tracker.next_link {
+    // Handle fresh game events first. A current export can switch profiles.
+    if !login && name.is_empty() && ui.picker.tracker.passives.is_empty() && now >= ui.picker.tracker.next_link {
         ui.picker.tracker.next_link = now + 2_000_000
         if check_link(mut ui, mut s, mut keys, names) { return true }
     }
@@ -232,7 +233,6 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
 
 priv fn sync_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
     needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
-    s.saved.follow = true
     let missing = sync_planners(mut s.saved, names)
     ui.picker.tracker = Tracker { path: client_log(s.saved.game) }
     let _ = read_levels(mut ui.picker.tracker, mut s.saved)

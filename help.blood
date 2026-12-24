@@ -22,16 +22,18 @@ priv fn help_menu() -> u64 needs { Gtk, std.mem.Arena } {
     Gtk.add(scroll, body)
     let _ = label(body, "Follow your build", "heading", false)
     help_topic(body, "01   CONFIRM YOUR CHARACTER",
-        "Select your character and build, then turn on Follow. After login, press C in game to scan Character or select your name here.")
+        "Tracking starts automatically. Choose your build. After login, press C to scan Character or pick your name here.")
     help_topic(body, "02   SPEND POINTS IN GAME",
-        "Keep the tree open. Follow checks Client.txt twice a second for allocations and refunds in this stage. The red ring marks your next reachable point.")
+        "Keep the tree open. Client.txt confirms allocations and refunds. The red ring marks your next reachable point.")
     help_topic(body, "03   IF A POINT IS MISSING",
-        "Check your character, stage and game folder. For earlier points, show the portrait and connected nodes, then press Ctrl+Alt+G. Correct individual checks in List.")
+        "Check stage and game folder. Show the tree start and press Ctrl+Alt+G, or fix checks in List.")
     Gtk.add(body, Gtk.separator(0))
     help_topic(body, "PANEL SCANS",
-        "With Follow on, C scans Character, G scans Skills and P scans Passives once per press. Hover a support gem and press Ctrl+Alt+G to read its tooltip.")
+        "C · Character     G · Skills     P · Passives\nHover a support gem and press Ctrl+Alt+G to scan it.")
+    help_topic(body, "GEM CHANGES",
+        "G compares visible skills. The log lacks reliable gem swap events. Use Link Gems and refresh the same export.")
     help_topic(body, "MANUAL CONTROLS",
-        "Ctrl+Alt+B toggles the overlay. With Passives focused, Ctrl+Alt+Enter toggles the selected point. Turn off Follow to track progress manually.")
+        "Ctrl+Alt+B toggles the overlay. Ctrl+Alt+Enter checks or unchecks the selected point in Passives.")
     Gtk.show(scroll)
     Gtk.set_popover(button, menu)
     button

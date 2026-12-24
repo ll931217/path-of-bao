@@ -24,7 +24,6 @@ pub struct Saved {
     pub character: str = "",
     pub profiles: Map<str, Character> = Map.new(),
     pub library: Map<str, str> = Map.new(),
-    pub follow: bool = false,
     pub loadouts: Map<str, Loadout> = Map.new(),
     pub scans: Map<str, Vec<Row>> = Map.new(),
     pub link: GearLink = GearLink {},
