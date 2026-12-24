@@ -5,6 +5,7 @@ priv struct Picker {
     names: Vec<str> = [], builds: Vec<str> = [],
     person: i32 = -1, selected: i32 = -1,
     tracker: Tracker = Tracker {},
+    needs_identity: bool = false,
     gems: u64, pending: i32 = -1, warned: bool = false,
 }
 
@@ -28,10 +29,9 @@ priv fn make_picker(body: u64) -> Picker needs { Gtk } {
     let build = selector()
     let gems = Gtk.toggle(c"LINK GEMS")
     let follow = Gtk.switch_new()
-    Gtk.tooltip(character, c"Character and last known level")
     Gtk.tooltip(add, c"Add a character by name")
     Gtk.tooltip(build, c"Choose a saved build. + starts separate progress for this character.")
-    Gtk.tooltip(follow, c"Detect logins and level-ups. Follow fresh current-character exports.")
+    Gtk.tooltip(follow, c"Detect logins, level-ups and deaths. Follow fresh current-character exports.")
     Gtk.valign(follow, 3)
     Gtk.add(line, styled(Gtk.label(c"CHARACTER"), c"muted"))
     Gtk.pack(line, character, 1, 1, 0)
@@ -77,7 +77,8 @@ priv fn refresh_picker(mut p: Picker, s: Session) needs { Gtk, std.mem.Arena } {
     }
     Gtk.choose(p.character, p.person)
     let who = s.saved.profiles.get(s.saved.character) ?? Character {}
-    Gtk.tooltip(p.character, ctext(if s.saved.character.is_empty() { "Choose a character" } else { "${hud_identity(s)}  ${who.role}" }))
+    let hint = if s.saved.character.is_empty() { "Choose a character" } else { "${hud_identity(s)}  ${who.role}" }
+    Gtk.tooltip(p.character, ctext("$hint\nCtrl+Alt+G scans the Character or Skills panel once."))
     if s.digest.is_empty() {
         p.builds.push("")
         Gtk.append(p.build, c"Choose a build")
@@ -154,7 +155,7 @@ priv fn display_selection(mut ui: Manager, mut s: Session, mut keys: Hotkeys, na
 priv fn choose_character(mut ui: Manager, mut s: Session, mut keys: Hotkeys, name: str, names: Map<str, str>)
     needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
     let profile = s.saved.profiles.get(name) ?? Character {}
-    let _ = display_selection(mut ui, mut s, mut keys, name, profile.selected, names)
+    if display_selection(mut ui, mut s, mut keys, name, profile.selected, names) { ui.picker.needs_identity = false }
 }
 
 priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
@@ -195,6 +196,7 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     if follow != s.saved.follow {
         if ui.picker.pending > 0 { update_view(mut ui, s) }
         s.saved.follow = follow
+        if !follow { ui.picker.needs_identity = false }
         if follow_stage(mut s) {
             rebuild(mut ui, s)
             update_view(mut ui, s)
@@ -202,7 +204,7 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
         if follow && ui.picker.tracker.inode == 0 {
             message(ui, c"Log unavailable. Set BAO_CLIENT_LOG to the full path of Client.txt.", true)
         } else {
-            message(ui, if follow { c"Following logins, updated character exports and level-ups." } else { c"Manual character selection." }, false)
+            message(ui, if follow { c"Following logins, updated exports, level-ups and deaths." } else { c"Manual character selection." }, false)
         }
         save_progress(ui, mut s)
     }
@@ -217,6 +219,7 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
         if login && s.saved.follow { prompt_login(mut ui, keys) }
         return false
     }
+    if s.saved.follow { ui.picker.needs_identity = false }
     if s.saved.follow && name != s.saved.character {
         choose_character(mut ui, mut s, mut keys, name, names)
     } else {

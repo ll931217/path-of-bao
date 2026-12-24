@@ -8,15 +8,16 @@ priv fn show_prompt(ui: Manager) needs { Gtk, std.mem.Arena } {
     Gtk.text(ui.hud.counter, ctext("${ui.picker.pending} / $total"))
     Gtk.text(ui.hud.stage, c"Which character are you playing?")
     Gtk.text(ui.hud.title, ctext(who))
-    Gtk.text(ui.hud.detail, c"")
-    Gtk.min_height(ui.hud.scroll, 1)
+    Gtk.text(ui.hud.detail, c"Ctrl+Alt+G scans the Character panel")
+    Gtk.min_height(ui.hud.scroll, 26)
     Gtk.resize(ui.hud.window, 382, 1)
     Gtk.text(ui.hud.upcoming, c"Ctrl+Alt  ← →  Choose   Enter  Confirm")
 }
 
 priv fn prompt_login(mut ui: Manager, keys: Hotkeys) needs { Gtk, std.mem.Arena } {
+    ui.picker.needs_identity = true
     if !keys.visible || ui.picker.names.len() < 2 {
-        message(ui, c"Login detected. Choose the active character or link a current character export.", false)
+        message(ui, c"Login detected. Choose a character or press Ctrl+Alt+G on the Character panel.", false)
         return
     }
     ui.picker.pending = std.num.max(1, ui.picker.person)
@@ -63,8 +64,10 @@ priv fn receive_snapshot(mut ui: Manager, mut s: Session, mut keys: Hotkeys, nam
     }
     let profile = s.saved.profiles.get(name) ?? Character {}
     if !display_selection(mut ui, mut s, mut keys, name, profile.selected, names) { return }
+    if follow { ui.picker.needs_identity = false }
     if manual {
         select_section(mut s, s.guide.sections.len() - 1)
+        select_stage(mut s, 0)
         rebuild(mut ui, s)
         update_view(mut ui, s)
         message(ui, c"Linked export. Equipped shows a snapshot and updates when the file changes.", false)

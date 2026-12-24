@@ -105,7 +105,7 @@ priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk } 
 }
 
 priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
-    needs { Gtk, X11, std.Unsafe, std.mem.Arena, std.sys.Fs, std.sys.Env } {
+    needs { Gtk, X11, Ocr, std.Unsafe, std.mem.Arena, std.sys.Fs, std.sys.Env } {
     if picker_events(mut ui, mut s, mut keys, names) { return }
     if clicked(ui.paste) {
         // GTK may process a close event while waiting on another clipboard owner.
@@ -134,6 +134,10 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
         return
     }
     let key = poll_key(mut keys)
+    if key == "g" {
+        scan_game(mut ui, mut s, mut keys, names)
+        return
+    }
     if login_key(mut ui, mut s, mut keys, key, names) { return }
     if s.guide.sections.is_empty() {
         if key == "b" { message(ui, c"Import a guide first.", true) }
@@ -142,6 +146,7 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
     if clicked(ui.toggle) || key == "b" {
         if ui.picker.pending > 0 { update_view(mut ui, s) }
         toggle_hud(mut ui, mut keys)
+        if keys.visible && ui.picker.needs_identity { prompt_login(mut ui, keys) }
         return
     }
     if key == "Home" || key == "End" {
@@ -159,7 +164,7 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
 }
 
 priv fn run_desktop(path: str, hud: bool) -> u8
-    needs { Gtk, X11, std.Unsafe, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    needs { Gtk, X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     provide { std.mem.Arena } { load_fonts() }
     Gtk.backends(c"x11")
     if Gtk.init(0, 0) == 0 {
@@ -206,6 +211,7 @@ priv fn run_desktop(path: str, hud: bool) -> u8
         display_folder(ui, s.saved.game)
         sync_game(mut ui, mut s, mut keys, names)
         if !path.is_empty() { open_file(mut ui, mut s, path, names) }
+        if keys.scan_code == 0 { message(ui, c"Ctrl+Alt+G is unavailable. Check your i3 shortcuts.", true) }
         if hud && !s.guide.sections.is_empty() { toggle_hud(mut ui, mut keys) }
     }
     let last = Gtk.now()

@@ -1,0 +1,64 @@
+namespace bao
+
+priv fn scan_error(ui: Manager, reason: str) needs { Gtk, std.mem.Arena } {
+    message(ui, ctext(reason), true)
+    if Gtk.visible(ui.hud.window) != 0 {
+        Gtk.text(ui.hud.upcoming, ctext(reason))
+    }
+}
+
+priv fn apply_reading(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>, move result: Reading)
+    needs { Gtk, X11, std.sys.Fs, std.sys.Env, std.mem.Arena } {
+    if !result.error.is_empty() {
+        scan_error(ui, result.error)
+        return
+    }
+    if !result.name.is_empty() {
+        let profile = s.saved.profiles.get(result.name) ?? return
+        if display_selection(mut ui, mut s, mut keys, result.name, profile.selected, names) {
+            ui.picker.needs_identity = false
+            message(ui, ctext("Character recognized · ${result.name}"), false)
+        }
+        return
+    }
+    if s.saved.character.is_empty() || ui.picker.needs_identity {
+        scan_error(ui, "Choose or scan your character first.")
+        return
+    }
+    if result.rows.is_empty() { return }
+    let who = s.saved.character.clone()
+    let count = result.rows.len()
+    s.saved.scans.insert(who.clone(), move result.rows)
+    let digest = s.digest.clone()
+    if !display_selection(mut ui, mut s, mut keys, who, digest, names) { return }
+    select_section(mut s, s.guide.sections.len() - 1)
+    select_stage(mut s, s.guide.sections[s.section].stages.len() - 1)
+    s.row = 0
+    rebuild(mut ui, s)
+    update_view(mut ui, s)
+    message(ui, ctext("$who · $count visible names in Last scan. Hover a support gem to scan its name."), false)
+    save_progress(ui, mut s)
+}
+
+// The only screen read is here, reached directly from the manual shortcut.
+// Hide the click-through HUD while grabbing the game so its labels cannot become OCR input.
+priv fn scan_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
+    needs { Gtk, X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env, std.mem.Arena } {
+    let visible = keys.visible
+    if visible {
+        toggle_hud(mut ui, mut keys)
+        let _ = Gtk.sleep(35000)
+    }
+    let frame = capture_game()
+    if visible {
+        toggle_hud(mut ui, mut keys)
+        if ui.picker.pending > 0 { Gtk.hide(ui.hud.progress) }
+    }
+    if frame == 0 {
+        scan_error(ui, "Focus Path of Exile to scan.")
+        return
+    }
+    defer { X11.unref(frame) }
+    let result = read_panel(frame, s.saved)
+    apply_reading(mut ui, mut s, mut keys, names, move result)
+}
