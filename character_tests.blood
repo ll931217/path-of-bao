@@ -1,0 +1,59 @@
+namespace bao
+
+test "planner links register characters and respect manual guide overrides" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("bao-planner")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let root = tmp.path()
+        let env = std.sys.EnvMap.from([("HOME", root.clone())])?
+        provide { std.sys.Env.Fixed(move env) } {
+            let saved = Saved { game: root.clone() }
+            let data = r#"active_builds=[{"character":"Hero","path":"file:C:/x/BuildPlanner/A.build"},{"character":"Other","path":"../missing.build"}]"#
+            std.sys.write_text("$root/poe2_production_Config.ini", data)?
+            std.sys.Fs.create_dir("$root/BuildPlanner")?
+            let text = r#"{"name":"A","passives":["a"]}"#
+            std.sys.write_text("$root/BuildPlanner/A.build", text)?
+            assert sync_planners(mut saved, Map.new()) == 1
+            assert saved.profiles.len() == 2
+            let p = saved.profiles.get("Hero")?
+            assert p.selected == source_digest(text)
+            assert saved.profiles.get("Other")?.selected.is_empty()
+            p.selected = "manual"
+            saved.profiles.insert("Hero", move p)
+            assert sync_planners(mut saved, Map.new()) == 1
+            assert saved.profiles.get("Hero")?.selected == "manual"
+            assert planner_text(root, "BuildPlanner/../A.build").is_empty()
+            std.sys.Fs.symlink("$root/BuildPlanner/A.build", "$root/BuildPlanner/link.build")?
+            assert planner_text(root, "BuildPlanner/link.build").is_empty()
+        }
+    }
+}
+
+test "only fresh system levels for known characters can trigger following" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("bao-levels")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let path = "${tmp.path()}/Client.txt"
+        let t = Tracker { path: path.clone() }
+        let saved = Saved {}
+        assert register_character(mut saved, "Hero")
+        let prefix = "2026/12/24 10:10:10 123 abc [INFO Client 12] : "
+        let first = "${prefix}Hero (Deadeye) is now level 12\r\n"
+        std.sys.write_text(path, first)?
+        assert read_levels(mut t, mut saved).is_empty()
+        assert saved.profiles.get("Hero")?.level == 12
+        let part = "$first${prefix}Other (Warrior) is now level 13\n${prefix}Hero (Deadeye) is now level 1"
+        std.sys.write_text(path, part)?
+        assert read_levels(mut t, mut saved).is_empty()
+        assert saved.profiles.len() == 1
+        let fd = std.sys.Fs.open(path, .Append)?
+        defer { std.sys.Fs.close_quiet(move fd) }
+        std.sys.Fs.write_all(fd, std.bytes.of_str("4\n"))?
+        assert read_levels(mut t, mut saved) == "Hero"
+        assert saved.profiles.get("Hero")?.level == 14
+        assert level_event(mut saved, "${prefix}#Fake: Hero (Monk) is now level 99").is_empty()
+        assert level_event(mut saved, "${prefix}#Fake: ${prefix}Hero (Monk) is now level 99").is_empty()
+        assert saved.profiles.get("Hero")?.role == "Deadeye"
+        assert read_levels(mut t, mut saved).is_empty()
+    }
+}
