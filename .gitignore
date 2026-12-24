@@ -1,0 +1,4 @@
+.blood/
+/bao-decode
+__pycache__/
+.*_cache/

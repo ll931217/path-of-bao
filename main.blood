@@ -1,0 +1,46 @@
+namespace bao
+
+priv const MAX_CODE: u64 = 2_097_152
+
+// PoB uses a URL-safe alphabet. Some clipboard sources strip padding.
+priv fn decode(code: str) -> Vec<u8> fails { std.Malformed, std.compress.deflate.Error } {
+    let encoded = code.replace("\n", "").replace("\r", "").trim().replace("+", "-").replace("/", "_")
+    while encoded.len() % 4 != 0 { encoded.push("=") }
+    let compressed = std.enc.base64_decode_vec(encoded, .Url)?
+    std.compress.deflate.inflate_zlib(compressed, std.compress.deflate.Options { max_out: 8_388_608 })?
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {
+        if input.len() > MAX_CODE { return 2 }
+    }
+    let xml = try { decode(input.to_str()?)? } catch {
+        std.Malformed { .. } => { return 2 },
+        _ => {
+            std.sys.Stdio.eprintln("Invalid or oversized PoB compressed data")
+            return 3
+        },
+    }
+    std.sys.Stdio.write_out(xml)?
+    0
+}
+
+test "decode an independently compressed PoB export" {
+    let xml = decode("eJyzCUgsyfBPcyrNzEnJzEs3srMBMxVyUstSc2yVTIyV9O1s9NEVAQD6RBIh")?
+    assert std.text.from_utf8(xml)? == "<PathOfBuilding2><Build level=\"43\"/></PathOfBuilding2>"
+}
+
+test "wrapped and unpadded URL safe text" {
+    let original = "<PathOfBuilding>流亡者</PathOfBuilding>"
+    let compressed = std.compress.deflate.deflate_zlib(original)
+    let wrapped = std.enc.base64_str(compressed, .Url).replace("=", "")
+    assert std.text.from_utf8(decode("\r\n$wrapped\n")?)? == original
+}
+
+test "reject invalid text and non-zlib payloads" {
+    for code in ["!?!", "YWJj"] {
+        let result: Option<Vec<u8>> = try decode(code)
+        assert result.is_none()
+    }
+}
