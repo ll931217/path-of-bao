@@ -6,6 +6,12 @@ priv struct Pane {
 }
 
 priv fn clear_board(mut ui: Manager) needs { Gtk } {
+    // GTK owns each handle only until its sheet is destroyed.
+    for key in ui.splitters.keys_view() {
+        let position = Gtk.divider(ui.splitters.get(key) ?? continue)
+        if position > 0 { ui.sizes.insert(key.clone(), position) }
+    }
+    ui.splitters = Map.new()
     if ui.sheet != 0 { Gtk.destroy(ui.sheet) }
     ui.sheet = 0
     ui.panes.clear()
@@ -18,9 +24,8 @@ priv fn pane_stage(s: Session, i: u64) -> u64 {
     milestone_stage(s, i, saved % section.stages.len())
 }
 
-priv fn pane(parent: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.mem.Arena } {
-    let box = Gtk.box_new(1, 7)
-    Gtk.pack(parent, box, 1, 1, 0)
+priv fn pane(box: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.mem.Arena } {
+    Gtk.request(box, 230, -1)
     let top = Gtk.box_new(0, 8)
     Gtk.add(box, top)
     let header = styled(Gtk.toggle(ctext(std.text.ascii_upper_str(section.title))), c"section")
@@ -75,6 +80,19 @@ priv fn band(title: str) -> u64 {
     }
 }
 
+// Keep the minimum size of both children, and share available space on window resize.
+priv fn split(mut ui: Manager, first: u64, second: u64, orientation: i32, key: str) -> u64 needs { Gtk } {
+    if first == 0 { return second }
+    if second == 0 { return first }
+    let handle = Gtk.paned(orientation)
+    Gtk.wide_handle(handle, 1)
+    Gtk.pack_first(handle, first, 1, 0)
+    Gtk.pack_second(handle, second, 1, 0)
+    if ui.sizes.lookup(key) is .Some(position) { Gtk.set_divider(handle, position) }
+    ui.splitters.insert(key.clone(), handle)
+    handle
+}
+
 priv fn rebuild(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
     Gtk.hide(ui.empty)
     Gtk.sensitive(ui.toggle, 1)
@@ -89,20 +107,19 @@ priv fn rebuild(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
     }
     if reset {
         clear_board(mut ui)
-        ui.sheet = Gtk.box_new(1, 14)
-        Gtk.pack(ui.board, ui.sheet, 1, 1, 0)
         let groups: Vec<u64> = [0, 0, 0]
-        for section in sections { groups[band(section.title)] = 1 }
-        for k in 0..groups.len() {
-            if groups[k] == 0 { continue }
-            let group = Gtk.box_new(0, 20)
-            Gtk.equal(group, 1)
-            Gtk.pack(ui.sheet, group, 1, 1, 0)
-            groups[k] = group
-        }
         for i in 0..sections.len() {
-            ui.panes.push(pane(groups[band(sections[i].title)], sections[i], pane_stage(s, i)))
+            let k = band(sections[i].title)
+            let box = Gtk.box_new(1, 7)
+            ui.panes.push(pane(box, sections[i], pane_stage(s, i)))
+            groups[k] = split(mut ui, groups[k], box, 0, "columns/$k")
         }
+        let sheet: u64 = 0
+        for k in [2u64, 1u64, 0u64] {
+            sheet = split(mut ui, groups[k], sheet, 1, "rows/$k")
+        }
+        ui.sheet = sheet
+        Gtk.pack(ui.board, sheet, 1, 1, 0)
         ui.selection = motion.rest(s.section.to_f32())
         Gtk.show(ui.guide)
         for i in 0..sections.len() {

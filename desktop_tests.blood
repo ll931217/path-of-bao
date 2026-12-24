@@ -89,6 +89,20 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         rebuild(mut ui, s)
         update_view(mut ui, s)
         assert done(s, 0) && Gtk.visible(ui.hud.map) == 0
+        // Each pair of neighbors has a native handle. Rebuilding the widget tree
+        // restores separate sizes for the two column pairs and both row dividers.
+        let extra = Stage { title: "Details", rows: [Row { title: "Details" }] }
+        s.guide.sections.push(Section { title: "Notes", stages: [extra.clone()] })
+        s.guide.sections.push(Section { title: EQUIPPED, stages: [move extra] })
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        let sizes = [("columns/0", 335i32), ("columns/2", 380i32), ("rows/0", 170i32), ("rows/1", 285i32)]
+        assert ui.splitters.len() == sizes.len()
+        for (key, pixels) in sizes { Gtk.set_divider(ui.splitters.get(key)?, pixels) }
+        clear_board(mut ui)
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        for (key, pixels) in sizes { assert Gtk.divider(ui.splitters.get(key)?) == pixels }
         // Exercise profile switching on the same display and key grab.
         let tmp = std.r#test.TempDir.with_prefix("bao-picker")?
         defer { std.r#test.TempDir.close_quiet(move tmp) }

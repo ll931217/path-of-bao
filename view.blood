@@ -9,6 +9,7 @@ priv struct Manager {
     window: u64, hud: Panel, picker: Picker, paste: u64, open: u64, folder: u64, install: u64, toggle: u64,
     title: u64, board: u64, sheet: u64 = 0, count: u64, progress: u64, game: u64,
     status: u64, guide: u64, empty: u64, panes: Vec<Pane> = [],
+    splitters: Map<str, u64> = Map.new(), sizes: Map<str, i32> = Map.new(),
     animation: Animation = Animation {}, selection: motion.Value = motion.rest(0.0)
 }
 
