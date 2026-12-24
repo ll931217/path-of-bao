@@ -17,6 +17,11 @@ pub fn main() -> u8 {
         let hud = false
         for arg in std.os.args() {
             match arg {
+                "--fetch-gems" => {
+                    if fetch_gems() { return 0 }
+                    std.sys.Stdio.eprintln("Could not download or verify PoE2 gem names.")
+                    return 1
+                },
                 "--fetch-tree" => {
                     if fetch_tree() { return 0 }
                     std.sys.Stdio.eprintln("Could not download or verify PoE2 tree data.")
@@ -24,7 +29,7 @@ pub fn main() -> u8 {
                 },
                 "--hud" => hud = true,
                 "--help" | "-h" => {
-                    std.sys.Stdio.write_out("Usage: path-of-bao [--hud] [guide.build|build.xml|code.txt]\n       path-of-bao --fetch-tree\n") ?? return 1
+                    std.sys.Stdio.write_out("Usage: path-of-bao [--hud] [guide.build|build.xml|code.txt]\n       path-of-bao --fetch-tree | --fetch-gems\n") ?? return 1
                     return 0
                 },
                 _ => {

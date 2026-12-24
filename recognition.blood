@@ -1,0 +1,98 @@
+namespace bao
+
+priv const GEM_FILE: str = "poe2-1.0-gems.json"
+priv const GEM_HASH: str = "7b6c4366036196c9822a4e1860ff774ccf41037fc0e19ac256f75cea7ee8ed25"
+
+priv fn scan_label(text: str) -> str {
+    let key = ""
+    for ch in std.text.ascii_lower_str(text).chars() {
+        if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') {
+            std.text.push_char(mut key, ch)
+        }
+    }
+    key
+}
+
+// Read only literal fields of the pinned data. Never execute downloaded Lua.
+priv fn gem_catalog(data: str) -> Map<str, Row> {
+    let catalog: Map<str, Row> = Map.new()
+    let title = ""
+    for line in data.lines() {
+        if line.starts_with("\t\tname = \"") && line.ends_with("\",") {
+            title = line[10..line.len() - 2].clone()
+        }
+        if line.starts_with("\t\tgemType = \"") && !title.is_empty() {
+            let detail = if line.contains("\"Support\"") { "Support gem" } else { "Skill" }
+            catalog.insert(scan_label(title), Row { title: title.clone(), detail })
+            title = ""
+        }
+    }
+    catalog
+}
+
+priv fn fetch_gems() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let url = "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/$TREE_REV/src/Data/Gems.lua"
+    let cmd = std.sys.command("curl")
+    cmd.args = ["-q", "--fail", "--silent", "--max-time", "20", "--max-filesize", "2000000", url]
+    let result = std.sys.run_bytes(cmd, 2_000_000) ?? return false
+    if result.status != (std.sys.Exit.Code { code: 0 }) || result.truncated { return false }
+    if std.enc.hex_32(std.crypto.sha256(result.stdout)) != GEM_HASH { return false }
+    let catalog = gem_catalog(std.text.from_utf8(result.stdout) ?? return false)
+    catalog.len() > 1000 && save_private(true, GEM_FILE, std.json.encode(catalog))
+}
+
+// Only compare the character panel's name strip to known profiles. Ambiguity is a miss.
+priv fn scan_profile(saved: Saved, strip: str) -> str {
+    let tokens = strip.replace("|", "I").replace("\n", " ").split(" ")
+    let found = ""
+    for name in saved.profiles.keys_view() {
+        let key = scan_label(name)
+        if key.len() < 3 || key.len() != name.replace("_", "").len() { continue }
+        for word in tokens {
+            if scan_label(word) != key { continue }
+            if !found.is_empty() && found != name { return "" }
+            found = name.clone()
+        }
+    }
+    found
+}
+
+// Small caps often confuse G and C. Allow one substitution on long skill titles only.
+// Supports have near-identical tier suffixes, so require exact matches for them.
+priv fn scan_match(catalog: Map<str, Row>, key: str, support: bool) -> Option<Row> {
+    if catalog.lookup(key) is .Some(row) {
+        if (row.detail == "Support gem") == support { return .Some(row.clone()) }
+        return .None
+    }
+    if support || key.len() < 8 || key.len() > 36 { return .None }
+    let match_key = ""
+    for candidate in catalog.keys_view() {
+        if candidate.len() != key.len() { continue }
+        let misses: u64 = 0
+        for i in 0..key.len() {
+            if key.byte(i) != candidate.byte(i) { misses += 1 }
+            if misses > 1 { break }
+        }
+        if misses > 1 || (catalog.get(candidate) ?? return .None).detail != "Skill" { continue }
+        if !match_key.is_empty() { return .None }
+        match_key = candidate.clone()
+    }
+    catalog.lookup(match_key)
+}
+
+priv fn scan_rows(catalog: Map<str, Row>, skills: str, tooltip: str) -> Vec<Row> {
+    let rows: Vec<Row> = []
+    let used: Set<str> = Set.new()
+    for (text, support) in [(skills.clone(), false), (tooltip.clone(), true)] {
+        for line in text.lines() {
+            if line.len() > 80 || rows.len() >= 24 { continue }
+            let label = std.text.ascii_lower_str(line)
+            let end = label.find(" level") ?? label.len()
+            let key = scan_label(label[0..end])
+            if key.len() < 3 { continue }
+            let .Some(row) = scan_match(catalog, key, support) else { continue }
+            if used.insert(row.title.clone()) { rows.push(row.clone()) }
+        }
+    }
+    rows
+}

@@ -1,0 +1,25 @@
+namespace bao
+
+test "a name strip selects only an unambiguous saved profile" {
+    let saved = Saved {}
+    for name in ["Frankemi", "Dawn", "Ice_Bow"] { assert register_character(mut saved, name) }
+    assert scan_profile(saved, "T~ FRANKEMI Ve\n") == "Frankemi"
+    assert scan_profile(saved, "FRANKEM|") == "Frankemi"
+    assert scan_profile(saved, "ICEBOW") == "Ice_Bow"
+    assert scan_profile(saved, "Frankemi Dawn").is_empty()
+    assert scan_profile(saved, "Down").is_empty()
+    assert scan_profile(saved, "beforeDawn").is_empty()
+    assert register_character(mut saved, "IceBow")
+    assert scan_profile(saved, "IceBow").is_empty()
+}
+
+test "match visible gem titles, ignore descriptions and avoid ambiguous or tier guesses" {
+    let data = "\t\tname = \"Lightning Rod\",\n\t\tgemType = \"Attack\",\n\t\tname = \"Arc\",\n\t\tgemType = \"Spell\",\n\t\tname = \"Rapid Attacks II\",\n\t\tgemType = \"Support\","
+    let catalog = gem_catalog(data)
+    let rows = scan_rows(catalog, "LICHTNING ROD\nLightning Rod\nArc Level: 12\nRapid Attacks II\nUse Arc now", "Rapid Attacks III\nArc\nRapid Attacks II")
+    assert rows.len() == 3 && rows[0].title == "Lightning Rod"
+    assert rows[1].title == "Arc" && rows[2].detail == "Support gem"
+    assert rows[2].title == "Rapid Attacks II"
+    catalog.insert("lightningrob", Row { title: "Second", detail: "Skill" })
+    assert scan_rows(catalog, "Lightning Rot\nAre", "").is_empty()
+}
