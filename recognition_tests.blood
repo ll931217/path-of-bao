@@ -19,7 +19,27 @@ test "match visible gem titles, ignore descriptions and avoid ambiguous or tier 
     let rows = scan_rows(catalog, "LICHTNING ROD\nLightning Rod\nArc Level: 12\nRapid Attacks II\nUse Arc now", "Rapid Attacks III\nArc\nRapid Attacks II")
     assert rows.len() == 3 && rows[0].title == "Lightning Rod"
     assert rows[1].title == "Arc" && rows[2].detail == "Support gem"
-    assert rows[2].title == "Rapid Attacks II"
+    assert rows[2].title == "Rapid Attacks"
     catalog.insert("lightningrob", Row { title: "Second", detail: "Skill" })
     assert scan_rows(catalog, "Lightning Rot\nAre", "").is_empty()
+}
+
+test "a partial scan stays separate from the export and belongs to one character" {
+    provide { std.sys.Host } {
+        let s = Session { saved: Saved {} }
+        assert register_character(mut s.saved, "Aster")
+        assert register_character(mut s.saved, "Frost")
+        s.saved.scans.insert("Aster", [Row { title: "Arc" }])
+        s.saved.loadouts.insert("Aster", Loadout { label: "Export", rows: [Row { title: "Spark" }] })
+        s.saved = std.json.decode<Saved>(std.json.encode(s.saved))?
+        assert switch_guide(mut s, "Aster", "", Map.new())
+        assert s.guide.sections.len() == 1 && s.guide.sections[0].stages.len() == 2
+        assert s.guide.sections[0].stages[0].rows[0].title == "Spark"
+        navigate(mut s, "Next")
+        assert s.guide.sections[0].stages[s.stage].rows[0].title == "Arc"
+        navigate(mut s, "Return")
+        assert s.record.checked.is_empty()
+        assert switch_guide(mut s, "Frost", "", Map.new())
+        assert s.guide.sections.is_empty()
+    }
 }

@@ -80,6 +80,19 @@ priv fn scan_match(catalog: Map<str, Row>, key: str, support: bool) -> Option<Ro
     catalog.lookup(match_key)
 }
 
+// An OCR engine can lose a stroke even on a clean image of II or III.
+priv fn untiered(move row: Row) -> Row {
+    if row.detail == "Support gem" {
+        for suffix in [" I", " II", " III", " IV", " V"] {
+            if row.title.ends_with(suffix) {
+                row.title = row.title[0..row.title.len() - suffix.len()].clone()
+                break
+            }
+        }
+    }
+    move row
+}
+
 priv fn scan_rows(catalog: Map<str, Row>, skills: str, tooltip: str) -> Vec<Row> {
     let rows: Vec<Row> = []
     let used: Set<str> = Set.new()
@@ -91,7 +104,8 @@ priv fn scan_rows(catalog: Map<str, Row>, skills: str, tooltip: str) -> Vec<Row>
             let key = scan_label(label[0..end])
             if key.len() < 3 { continue }
             let .Some(row) = scan_match(catalog, key, support) else { continue }
-            if used.insert(row.title.clone()) { rows.push(row.clone()) }
+            let visible = untiered(row.clone())
+            if used.insert(visible.title.clone()) { rows.push(move visible) }
         }
     }
     rows

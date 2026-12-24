@@ -25,6 +25,7 @@ pub struct Saved {
     pub library: Map<str, str> = Map.new(),
     pub follow: bool = false,
     pub loadouts: Map<str, Loadout> = Map.new(),
+    pub scans: Map<str, Vec<Row>> = Map.new(),
     pub link: GearLink = GearLink {},
     pub guides: Map<str, Record> = Map.new(),
 }

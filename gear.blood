@@ -11,11 +11,18 @@ pub struct GearLink {
 }
 
 priv fn add_loadout(mut s: Session) {
-    let .Some(gems) = s.saved.loadouts.lookup(s.saved.character) else { return }
+    let stages: Vec<Stage> = []
+    if s.saved.loadouts.lookup(s.saved.character) is .Some(gems) {
+        let rows = gems.rows.clone()
+        if rows.is_empty() { rows.push(Row { title: "No equipped skills in snapshot" }) }
+        stages.push(Stage { title: gems.label.clone(), rows: move rows })
+    }
+    if s.saved.scans.lookup(s.saved.character) is .Some(scan) && !scan.is_empty() {
+        stages.push(Stage { title: "Last scan", rows: scan.clone() })
+    }
+    if stages.is_empty() { return }
     if s.guide.sections.is_empty() { s.guide.title = s.saved.character.clone() }
-    let rows = gems.rows.clone()
-    if rows.is_empty() { rows.push(Row { title: "No equipped skills in snapshot" }) }
-    s.guide.sections.push(Section { title: EQUIPPED, stages: [Stage { title: gems.label.clone(), rows: move rows }] })
+    s.guide.sections.push(Section { title: EQUIPPED, stages: move stages })
 }
 
 priv fn read_link(path: str) -> Option<GearLink> needs { std.sys.Fs } {
