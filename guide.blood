@@ -1,0 +1,55 @@
+namespace bao
+
+@derive(Copy)
+priv struct InvalidGuide {}
+
+priv fn combine(first: str, gap: str, last: str) -> str {
+    if first.is_empty() { return last.clone() }
+    if last.is_empty() { return first.clone() }
+    "$first$gap$last"
+}
+
+priv fn gem_name(path: str) -> str {
+    let parts = path.split("/")
+    if parts.is_empty() { return "" }
+    let base = parts[parts.len() - 1].clone()
+    let start = if base.starts_with("SkillGem") { 8u64 } else if base.starts_with("SupportGem") { 10u64 } else { 0u64 }
+    let word = ""
+    let lower = false
+    for c in base[start..base.len()].chars() {
+        if lower && c >= 'A' && c <= 'Z' { word.push(" ") }
+        std.text.push_char(mut word, c)
+        lower = c >= 'a' && c <= 'z'
+    }
+    word
+}
+
+priv fn append_stage(mut section: Section, move stage: Stage) fails { InvalidGuide } {
+    if stage.rows.is_empty() { return }
+    if section.stages.len() >= 256 || stage.rows.len() > 2048 { fail InvalidGuide {} }
+    let title = stage.title.trim()
+    section.stages.push(Stage {
+        title: if title.is_empty() { "Set ${section.stages.len() + 1}" } else { title },
+        rows: move stage.rows,
+    })
+}
+
+priv fn add_section(mut guide: Guide, move section: Section) {
+    if !section.stages.is_empty() { guide.sections.push(move section) }
+}
+
+priv fn strip_bom(text: str) -> str {
+    if text.starts_with("﻿") { return text[3..text.len()].trim() }
+    text.trim()
+}
+
+priv fn load_guide(text: str, names: Map<str, str>) -> Option<Guide> {
+    if text.len() > 8_388_608 { return .None }
+    let input = strip_bom(text)
+    if input.starts_with("{") { return try native_guide(input, names) }
+    if input.starts_with("<") { return try pob_guide(input, names) }
+    let compressed: Option<Vec<u8>> = try decode(input)
+    let .Some(bytes) = compressed else { return .None }
+    let xml = std.text.from_utf8(bytes) ?? ""
+    try pob_guide(strip_bom(xml), names)
+}

@@ -1,0 +1,276 @@
+namespace bao
+
+priv struct Element {
+    tag: str,
+    attrs: Map<str, str>,
+    children: Vec<u64> = [],
+    body: str = "",
+}
+
+priv fn Element.attr(elem: Element, name: str) -> str { elem.attrs.get(name) ?? "" }
+
+/// Scanner validates token contents. Enforce one root, paired tags and bounded depth here.
+priv fn elements(text: str) -> Vec<Element> fails { InvalidGuide, xml.Error, std.Malformed } {
+    let scan = xml.Scanner.new()
+    scan.push(text)
+    scan.finish()
+    let stack: Vec<u64> = []
+    let nodes: Vec<Element> = []
+    loop {
+        let .Token { token } = scan.next()? else { break }
+        let data = scan.buffer()
+        match token.kind {
+            .StartTag | .EmptyTag => {
+                if stack.len() >= 64 || nodes.len() >= 65536 { fail InvalidGuide {} }
+                let tag = std.text.from_utf8_slice(token.qualified(data))?
+                let id = nodes.len()
+                if stack.is_empty() {
+                    if id > 0 || (tag != "PathOfBuilding" && tag != "PathOfBuilding2") { fail InvalidGuide {} }
+                } else {
+                    let parent = stack[stack.len() - 1]
+                    nodes[parent].children.push(id)
+                }
+                let attrs = Map.new<str, str>()
+                let iter = token.attrs(data)
+                while iter.next(data) is .Some(attr) {
+                    if attrs.len() >= 256 { fail InvalidGuide {} }
+                    attrs.insert(std.text.from_utf8_slice(attr.qualified(data))?, attr.value(data))
+                }
+                nodes.push(Element { tag: move tag, attrs: move attrs })
+                if token.kind is .StartTag { stack.push(id) }
+            },
+            .EndTag => {
+                let id = stack.pop() ?? nodes.len()
+                if id >= nodes.len() || nodes[id].tag != std.text.from_utf8_slice(token.qualified(data))? {
+                    fail InvalidGuide {}
+                }
+            },
+            .Text | .Cdata => {
+                let body = if token.kind is .Cdata { std.text.from_utf8_slice(token.content(data))? } else { xml.decode(token.content(data)) }
+                if stack.is_empty() {
+                    if !body.trim().is_empty() { fail InvalidGuide {} }
+                } else {
+                    let id = stack[stack.len() - 1]
+                    nodes[id].body.push(body)
+                }
+            },
+            .Declaration => { fail InvalidGuide {} },
+            .Pi | .Comment => {},
+        }
+    }
+    if !stack.is_empty() || nodes.is_empty() { fail InvalidGuide {} }
+    nodes
+}
+
+priv fn build_title(build: Element) -> str {
+    let ascendancy = build.attr("ascendClassName")
+    let level = build.attr("level")
+    let title = if ascendancy.is_empty() || ascendancy == "None" {
+        build.attrs.get("className") ?? "Path of Building"
+    } else { ascendancy }
+    combine(title, " · Level ", level)
+}
+
+priv fn groups(nodes: Vec<Element>, parent: u64, tag: str) -> Vec<u64> {
+    let groups: Vec<u64> = []
+    for child in nodes[parent].children {
+        if nodes[child].tag == tag { groups.push(child) }
+    }
+    if groups.is_empty() { groups.push(parent) }
+    groups
+}
+
+priv fn gem_title(gem: Element) -> str {
+    if gem.attr("enabled") == "false" { return "" }
+    let name = gem.attr("nameSpec")
+    if name.is_empty() { name = gem_name(gem.attr("gemId")) }
+    if name.is_empty() { name = gem_name(gem.attr("skillId")) }
+    if name.is_empty() { return "" }
+    let display = combine(name, " ", gem.attr("level"))
+    let quality = gem.attr("quality")
+    if !quality.is_empty() && quality != "0" { display.push(" (+$quality%)") }
+    combine(display, " — ", gem.attr("note"))
+}
+
+priv fn add_skills(mut skills: Section, nodes: Vec<Element>, id: u64) fails { InvalidGuide } {
+    for group in groups(nodes, id, "SkillSet") {
+        let stage = Stage { title: nodes[group].attr("title") }
+        for index in nodes[group].children {
+            let skill = nodes[index]
+            if skill.tag != "Skill" || skill.attr("enabled") == "false" || skill.attr("removed") == "true" { continue }
+            let label = skill.attr("label")
+            let gems: Vec<str> = []
+            let enabled = false
+            for child in skill.children {
+                if nodes[child].tag != "Gem" { continue }
+                let title = gem_title(nodes[child])
+                if title.is_empty() { continue }
+                enabled = true
+                if label.is_empty() { label = move title } else { gems.push(move title) }
+            }
+            if enabled {
+                let details = combine(skill.attr("slot"), "\n", std.text.join(gems, " · "))
+                stage.rows.push(Row { title: move label, detail: move details })
+            }
+        }
+        append_stage(mut skills, move stage)?
+    }
+}
+
+priv fn add_gear(mut gear: Section, nodes: Vec<Element>, id: u64, mut budget: u64) fails { InvalidGuide } {
+    let items = Map.new<str, str>()
+    for child in nodes[id].children {
+        if nodes[child].tag == "Item" {
+            items.insert(nodes[child].attr("id"), nodes[child].body.trim())
+        }
+    }
+    for group in groups(nodes, id, "ItemSet") {
+        let stage = Stage { title: nodes[group].attr("title") }
+        for child in nodes[group].children {
+            let slot = nodes[child]
+            if slot.tag != "Slot" { continue }
+            let item = items.get(slot.attr("itemId")) ?? ""
+            if item.len() > budget { fail InvalidGuide {} }
+            budget -= item.len()
+            let detail = combine(item, "\n", slot.attr("note"))
+            if detail.is_empty() { continue }
+            let name = slot.attrs.get("name") ?? "Gear"
+            stage.rows.push(Row { title: move name, detail: move detail })
+        }
+        append_stage(mut gear, move stage)?
+    }
+}
+
+priv fn node_ids(mut result: Map<str, str>, text: str, weapon: str) fails { InvalidGuide } {
+    let start: u64 = 0
+    for i in 0..=text.len() {
+        if i < text.len() && text.byte(i) >= '0' && text.byte(i) <= '9' { continue }
+        if i > start {
+            if i - start > 10 { fail InvalidGuide {} }
+            result.insert(text[start..i].clone(), weapon.clone())
+            if result.len() > 2048 { fail InvalidGuide {} }
+        }
+        start = i + 1
+    }
+}
+
+priv fn passive_name(node: str, names: Map<str, str>, known: bool) -> str {
+    if !known { return "Passive" }
+    names.get(node) ?? "Passive"
+}
+
+priv fn add_tree(mut trees: Section, nodes: Vec<Element>, id: u64, names: Map<str, str>) fails { InvalidGuide } {
+    let previous = Map.new<str, str>()
+    for child in nodes[id].children {
+        let spec = nodes[child]
+        if spec.tag != "Spec" { continue }
+        let version = spec.attrs.get("treeVersion") ?? "1_0"
+        let known = nodes[0].tag == "PathOfBuilding2" && (version == "1_0" || version == "1.0")
+        let current = Map.new<str, str>()
+        node_ids(mut current, spec.attr("nodes"), "")?
+        for sub in spec.children {
+            let tag = nodes[sub].tag
+            if tag.starts_with("WeaponSet") && tag.len() <= 12 {
+                let set = std.num.parse_u64(tag[9..tag.len()]) ?? 0
+                if set > 0 { node_ids(mut current, nodes[sub].attr("nodes"), "Weapon set $set")? }
+            }
+        }
+        let title = spec.attr("title")
+        if title.is_empty() { title = "Tree ${trees.stages.len() + 1}" }
+        let stage = Stage { title: move title }
+        let keeps: Vec<Row> = []
+        for node in current.keys_view() {
+            let weapon = current.get(node) ?? ""
+            let status = if previous.lookup(node) is .Some(old) {
+                if weapon == old { "Keep" } else { "Reassign" }
+            } else { "Allocate" }
+            let action = combine(status, " · ", weapon)
+            let row = Row { title: passive_name(node, names, known), detail: "$action · #$node" }
+            if status == "Keep" { keeps.push(move row) } else { stage.rows.push(move row) }
+        }
+        for node in previous.keys_view() {
+            if !current.contains(node) {
+                stage.rows.push(Row { title: passive_name(node, names, known), detail: "Refund · #$node" })
+            }
+        }
+        for row in keeps { stage.rows.push(row.clone()) }
+        append_stage(mut trees, move stage)?
+        previous = move current
+    }
+}
+
+priv fn clear_colors(s: str) -> str {
+    let result = ""
+    let start: u64 = 0
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        if s.byte(i) == '^' {
+            let code = s.byte(i + 1)
+            let end = i
+            if code >= '0' && code <= '9' {
+                end += 2
+            } else if code == 'x' && i + 8 <= s.len() {
+                let hex = true
+                for j in (i + 2)..(i + 8) {
+                    let b = s.byte(j)
+                    if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')) { hex = false }
+                }
+                if hex { end += 8 }
+            }
+            if end > i {
+                result.push(s[start..i])
+                start = end
+                i = end
+                continue
+            }
+        }
+        i += 1
+    }
+    result.push(s[start..s.len()])
+    result
+}
+
+priv fn add_notes(mut notes: Section, body: str) fails { InvalidGuide } {
+    let stage = Stage { title: "Build notes" }
+    let paragraph = ""
+    let lines = clear_colors(body).lines()
+    for i in 0..=lines.len() {
+        if i == lines.len() || lines[i].trim().is_empty() {
+            if !paragraph.is_empty() {
+                stage.rows.push(Row { title: "Note ${stage.rows.len() + 1}", detail: paragraph.trim() })
+                if stage.rows.len() > 2048 { fail InvalidGuide {} }
+                paragraph = ""
+            }
+        } else {
+            if !paragraph.is_empty() { paragraph.push("\n") }
+            paragraph.push(lines[i])
+        }
+    }
+    append_stage(mut notes, move stage)?
+}
+
+priv fn pob_guide(text: str, names: Map<str, str>) -> Guide fails { InvalidGuide, xml.Error, std.Malformed } {
+    let nodes = elements(text)?
+    let skills = Section { title: "Skills" }
+    let gear = Section { title: "Gear" }
+    let trees = Section { title: "Passives" }
+    let notes = Section { title: "Notes" }
+    let guide = Guide {}
+    let budget: u64 = 8_388_608
+    for id in nodes[0].children {
+        match nodes[id].tag {
+            "Build" => guide.title = build_title(nodes[id]),
+            "Skills" => add_skills(mut skills, nodes, id)?,
+            "Items" => add_gear(mut gear, nodes, id, mut budget)?,
+            "Tree" => add_tree(mut trees, nodes, id, names)?,
+            "Notes" => add_notes(mut notes, nodes[id].body)?,
+            _ => {},
+        }
+    }
+    add_section(mut guide, move skills)
+    add_section(mut guide, move gear)
+    add_section(mut guide, move trees)
+    add_section(mut guide, move notes)
+    if guide.title.is_empty() || guide.sections.is_empty() { fail InvalidGuide {} }
+    guide
+}

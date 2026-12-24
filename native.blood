@@ -1,0 +1,91 @@
+namespace bao
+
+priv fn field_text(c: std.json.Cursor, key: str) -> str fails { std.json.Bad, InvalidGuide } {
+    let .Some(value) = c.get_field(key)? else { return "" }
+    let s = value.as_str()?
+    if s.contains("\0") { fail InvalidGuide {} }
+    s
+}
+
+priv fn entry_id(c: std.json.Cursor, key: str) -> str fails { std.json.Bad, InvalidGuide } {
+    let id = if c.kind()? is .Str && key == "id" { c.as_str()? } else { field_text(c, key)? }
+    if id.trim().is_empty() || id.contains("\0") { fail InvalidGuide {} }
+    id
+}
+
+priv fn levels(c: std.json.Cursor) -> str fails { std.json.Bad, InvalidGuide } {
+    if c.kind()? is .Str { return "" }
+    let .Some(value) = c.get_field("level_interval")? else { return "" }
+    let values: Vec<i64> = value.decode()?
+    if values.len() != 2 { fail InvalidGuide {} }
+    " · Lv ${values[0]}–${values[1]}"
+}
+
+priv fn note_of(c: std.json.Cursor) -> str fails { std.json.Bad, InvalidGuide } {
+    if c.kind()? is .Str { return "" }
+    field_text(c, "additional_text")?
+}
+
+priv fn supports(c: std.json.Cursor) -> str fails { std.json.Bad, InvalidGuide } {
+    if c.kind()? is .Str { return "" }
+    let .Some(list) = c.get_field("support_skills")? else { return "" }
+    let lines: Vec<str> = []
+    while list.next_elem()? is .Some(gem) {
+        if lines.len() >= 2048 { fail InvalidGuide {} }
+        let name = gem_name(entry_id(gem, "id")?)
+        lines.push(combine("$name${levels(gem)?}", " — ", note_of(gem)?))
+    }
+    std.text.join(lines, " · ")
+}
+
+priv fn weapon_prefix(c: std.json.Cursor) -> str fails { std.json.Bad } {
+    if c.kind()? is .Str { return "" }
+    let .Some(weapon) = c.get_field("weapon_set")? else { return "" }
+    let tag = if weapon.kind()? is .Str { weapon.as_str()? } else { "${weapon.as_i64()?}" }
+    if tag.is_empty() || tag == "0" { return "" }
+    "Weapon set $tag · "
+}
+
+priv fn native_section(root: std.json.Cursor, key: str, title: str, stage: str, names: Map<str, str>)
+    -> Section fails { std.json.Bad, InvalidGuide } {
+    let section = Section { title: title.clone() }
+    let .Some(entries) = root.get_field(key)? else { return section }
+    let rows: Vec<Row> = []
+    while entries.next_elem()? is .Some(entry) {
+        if rows.len() >= 2048 { fail InvalidGuide {} }
+        let id = entry_id(entry, if key == "inventory_slots" { "inventory_id" } else { "id" })?
+        let note = note_of(entry)?
+        let level = levels(entry)?
+        if key == "skills" {
+            rows.push(Row { title: "${gem_name(id)}$level", detail: combine(supports(entry)?, "\n", note) })
+        } else if key == "inventory_slots" {
+            rows.push(Row { title: "$id$level", detail: combine(field_text(entry, "unique_name")?, "\n", note) })
+        } else {
+            let prefix = weapon_prefix(entry)?
+            if prefix.contains("\0") { fail InvalidGuide {} }
+            rows.push(Row { title: names.get(id) ?? "Passive", detail: combine("$prefix$id$level", "\n", note) })
+        }
+    }
+    append_stage(mut section, Stage { title: stage.clone(), rows: move rows })?
+    section
+}
+
+priv fn native_guide(text: str, names: Map<str, str>) -> Guide fails { std.json.Bad, InvalidGuide } {
+    let doc = std.json.Cursor.new(text)
+    let .Some(root) = doc.next_doc()? else { fail InvalidGuide {} }
+    let name = field_text(root, "name")?.trim()
+    if name.is_empty() { fail InvalidGuide {} }
+    let guide = Guide { title: move name }
+    add_section(mut guide, native_section(root, "skills", "Skills", "Skill gems", names)?)
+    add_section(mut guide, native_section(root, "inventory_slots", "Gear", "Equipment", names)?)
+    add_section(mut guide, native_section(root, "passives", "Passives", "Passive tree", names)?)
+    if guide.sections.is_empty() { fail InvalidGuide {} }
+    let description = field_text(root, "description")?.trim()
+    if !description.is_empty() {
+        let row = Row { title: "Description", detail: move description }
+        let stage = Stage { title: "Build notes", rows: [move row] }
+        guide.sections.push(Section { title: "Notes", stages: [move stage] })
+    }
+    if !doc.at_end() { fail InvalidGuide {} }
+    guide
+}

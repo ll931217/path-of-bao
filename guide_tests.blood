@@ -1,0 +1,101 @@
+namespace bao
+
+test "PoB2 export with disabled gems, stages, passive changes, gear and UTF-8 notes" {
+    let text = """
+        <PathOfBuilding2>
+        <Build className="Druid" ascendClassName="Shaman" level="88"/>
+        <Skills><SkillSet title="Campaign">
+        <Skill label="Main"><Gem nameSpec="Maul" level="5"/><Gem nameSpec="Rage" quality="10"/></Skill>
+        <Skill enabled="false"><Gem nameSpec="Disabled"/></Skill>
+        <Skill removed="true"><Gem nameSpec="Removed"/></Skill>
+        </SkillSet><SkillSet title="Maps"><Skill><Gem gemId="Metadata/Items/Gems/SkillGemFireStorm"/>
+        <Gem enabled="false" nameSpec="Disabled"/></Skill></SkillSet></Skills>
+        <Items><Item id="4">Oak staff</Item><Item id="5">Unused</Item>
+        <ItemSet title="Final"><Slot name="Weapon" itemId="4" note="Upgrade"/></ItemSet></Items>
+        <Tree><Spec title="Campaign" nodes="10,20,30"><WeaponSet1 nodes="10"/></Spec>
+        <Spec title="Maps" nodes="10,30,40"><WeaponSet2 nodes="10"/></Spec></Tree>
+        <Notes>^1First
+
+        ^xFF00A0Second &amp; 中文</Notes></PathOfBuilding2>
+        """
+    let code = std.enc.base64_str(std.compress.deflate.deflate_zlib(text), .Url).replace("=", "")
+    let names = Map.new<str, str>()
+    names.insert("10", "Life")
+    let guide = load_guide(code, names) ?? Guide {}
+    assert guide.title == "Shaman · Level 88"
+    assert guide.sections.len() == 4
+    let sets = guide.sections[0].stages
+    assert sets.len() == 2
+    assert sets[0].rows.len() == 1
+    assert sets[0].rows[0].title == "Main"
+    assert sets[0].rows[0].detail == "Maul 5 · Rage (+10%)"
+    assert sets[1].rows[0].title == "Fire Storm"
+    assert sets[1].rows[0].detail == ""
+    let weapon = guide.sections[1].stages[0].rows[0]
+    assert weapon.title == "Weapon"
+    assert weapon.detail == "Oak staff\nUpgrade"
+    let trees = guide.sections[2].stages
+    assert trees[0].title == "Campaign"
+    let rows = trees[1].rows
+    assert rows.len() == 4
+    assert rows[0].title == "Life"
+    assert rows[0].detail == "Reassign · Weapon set 2 · #10"
+    assert rows[1].detail == "Allocate · #40"
+    assert rows[2].detail == "Refund · #20"
+    assert rows[3].detail == "Keep · #30"
+    let notes = guide.sections[3].stages[0].rows
+    assert notes[0].detail == "First"
+    assert notes[1].detail == "Second & 中文"
+}
+
+test "legacy export ignores PoE2 tree labels" {
+    let data = """
+        <PathOfBuilding><Build className="Witch" ascendClassName="None"/>
+        <Skills><Skill><Gem nameSpec="Arc"/></Skill></Skills>
+        <Tree><Spec nodes="10"/></Tree></PathOfBuilding>
+        """
+    let names = Map.new<str, str>()
+    names.insert("10", "Life")
+    let guide = load_guide(data, names) ?? Guide {}
+    assert guide.title == "Witch"
+    assert guide.sections[0].stages[0].rows[0].title == "Arc"
+    assert guide.sections[1].stages[0].rows[0].title == "Passive"
+}
+
+test "native planner string and object entries" {
+    let data = """
+        {"name":"Druid", "skills":[{"id":"SkillGemBearMaul","level_interval":[1,30],
+        "support_skills":["SupportGemRage",{"id":"SupportGemFast","additional_text":"Swap"}]}],
+        "passives":["life",{"id":"mana","weapon_set":2}],"inventory_slots":[{"inventory_id":"Ring","unique_name":"Gold"}]}
+        """
+    let names = Map.new<str, str>()
+    names.insert("life", "Life")
+    let guide = load_guide(data, names) ?? Guide {}
+    assert guide.title == "Druid"
+    assert guide.sections.len() == 3
+    let skill = guide.sections[0].stages[0].rows[0]
+    assert skill.title == "Bear Maul · Lv 1–30"
+    assert skill.detail == "Rage · Fast — Swap"
+    let gear = guide.sections[1].stages[0].rows[0]
+    assert gear.title == "Ring"
+    assert gear.detail == "Gold"
+    let passives = guide.sections[2].stages[0].rows
+    assert passives[0].title == "Life"
+    assert passives[0].detail == "life"
+    assert passives[1].detail == "Weapon set 2 · mana"
+}
+
+test "reject invalid exports and malformed native builds" {
+    for input in [
+        "", "not a code", "<broken", "<Other/>", "<!DOCTYPE x><x/>", "{}",
+        "<PathOfBuilding2><Build/><Notes>ok</Notes></Other>",
+        "<PathOfBuilding2><Build/><Notes>ok</Notes></PathOfBuilding2><Other/>",
+        "<PathOfBuilding2><Build/></PathOfBuilding2>",
+        "{\"name\":\"Test\",\"skills\":[{}]}",
+        "{\"name\":\"Test\",\"passives\":[2]}",
+        "{\"name\":\"Test\",\"passives\":[\"a\"]}x",
+        "{\"name\":\"Test\",\"skills\":[{\"id\":\"a\",\"level_interval\":[1]}]}",
+    ] {
+        assert load_guide(input, Map.new()).is_none()
+    }
+}
