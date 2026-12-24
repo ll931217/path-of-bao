@@ -95,6 +95,43 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             let saved = load_saved() ?? Saved {}
             assert saved.profiles.get("Caster")?.selected == staff
             assert saved.source.is_empty()
+
+            // A changed export can update another profile without stealing the current guide.
+            let file = "${tmp.path()}/character.json"
+            let snapshot = r#"{"character":{"name":"Caster","level":15,"current":true,"skills":[{"typeLine":"Arc","socketedItems":[{"typeLine":"Chain"}]}]}}"#
+            s.saved.link = GearLink { path: file.clone() }
+            std.sys.write_text(file, snapshot)?
+            assert !check_link(mut ui, mut s, mut keys, names)
+            assert s.saved.character.is_empty() && done(s, 0)
+            assert s.saved.loadouts.get("Caster")?.rows[0].detail == "Chain"
+            s.saved.follow = true
+            assert !check_link(mut ui, mut s, mut keys, names)
+            assert s.saved.character.is_empty()
+            toggle_hud(mut ui, mut keys)
+            prompt_login(mut ui, keys)
+            assert ui.picker.pending == 1
+            assert login_key(mut ui, mut s, mut keys, "Return", names)
+            assert s.saved.character == "Caster" && ui.picker.pending == -1
+            assert s.digest == staff && !done(s, 0)
+            choose_character(mut ui, mut s, mut keys, "", names)
+            assert done(s, 0)
+            std.sys.write_text(file, "{")?
+            s.saved.link.modified = -1
+            assert !check_link(mut ui, mut s, mut keys, names)
+            assert ui.picker.warned && s.saved.loadouts.get("Caster")?.rows[0].title == "Arc"
+            std.sys.write_text(file, snapshot.replace("Arc", "Spark"))?
+            assert check_link(mut ui, mut s, mut keys, names)
+            assert !ui.picker.warned && s.saved.character == "Caster"
+            assert s.guide.sections.len() == 2
+            select_section(mut s, 1)
+            rebuild(mut ui, s)
+            update_view(mut ui, s)
+            assert ui.checks.is_empty() && Gtk.visible(ui.progress) == 0
+            assert Gtk.visible(ui.hud.progress) == 0 && s.record.section == EQUIPPED
+            let restored = load_saved() ?? Saved {}
+            assert restored.loadouts.get("Caster")?.rows[0].title == "Spark"
+            assert restored.link.path == file && restored.character == "Caster"
+            toggle_hud(mut ui, mut keys)
         }
         close_hotkeys(mut keys)
         Gtk.destroy(ui.hud.window)

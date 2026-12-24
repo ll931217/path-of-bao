@@ -27,13 +27,24 @@ The progress bar and guide transitions use [Blood’s motion library](https://gi
 
 1. Choose **Character** or use **+ New** with the exact in-game name. The previous guide and checklist are available under **Unassigned**.
 2. Paste a code, open a guide or choose from **Build**. Builds already associated with this character come first. A **+** before a build means it will start a separate checklist for this character. Importing the same source again restores its progress.
-3. Each character remembers its last build. Each character and build pair keeps independent rows, stages and checks. Choosing a character without a build hides the HUD and releases navigation shortcuts.
+3. Each character remembers its last build. Each character and build pair keeps independent rows, stages and checks. Choosing a character with neither a build nor a snapshot hides the HUD and releases navigation shortcuts.
 
 At startup and when selecting **Game folder**, Path of Bao reads PoE2’s `active_builds` from `poe2_production_Config.ini`. It imports available local files from `BuildPlanner` and keeps the characters even when their files are missing. Choosing another guide overrides the planner selection. These actions leave the game files untouched.
 
 **Follow** is optional. The app reads the last 4 MiB of the client log for known characters’ last observed levels and classes, then checks new lines every two seconds. For the Lutris layout it looks for `logs/Client.txt` in the Wine prefix. Override the path with `BAO_CLIENT_LOG=/absolute/path/to/Client.txt`. Only English system level-up lines are recognized. The app saves the resulting levels and classes, never the log or chat.
 
-With Follow on, a new level-up for a saved character switches to their build. The highest matching level label in the current section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Select the character yourself on login or character change. Loading planner files and historical level messages cannot reliably identify the current player.
+With Follow on, a new level-up for a saved character switches to their build. The highest matching level label in the current section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Historical level messages never switch profiles.
+
+## Login and equipped gems
+
+Enable **Follow** and show the overlay before logging in. When the English PoE2 log records a login connection followed by the first instance, the HUD asks which saved character you chose. Hold **Ctrl+Alt**, cycle with **Left / Right**, and press **Enter** to confirm. With the HUD hidden, use the manager’s character picker. A zone change alone won't trigger the prompt. If you change characters without reconnecting to the login server, use the picker.
+
+The login lines do not include your name or equipped gems. Direct account access requires [a registered GGG application](https://www.pathofexile.com/developer/docs). Path of Bao works locally and does not ask for credentials. **Link gems** watches one file at a time and stores a separate read-only **Equipped** snapshot for each character.
+
+- **Path of Building 2** — Import your actual character into PoB, save the XML or put its exported code in a text file, select the matching character in Path of Bao and click **Link gems**. Choose that file. The active skill set stays bound to this character. Refresh the character in PoB and save to the same path to update. A planned guide can look identical to a character export, so only link a build that reflects what you have equipped.
+- **Character JSON** — If you already have a local [Get Character response](https://www.pathofexile.com/developer/docs/reference#characters) for PoE2, choose its JSON file. The initial link opens the named character. On subsequent file changes, **Follow** switches profiles automatically when `character.current` is true. The file must include `character.skills`, with supports inside each skill’s `socketedItems`. An external source must keep this file up to date. Path of Bao does not fetch it.
+
+The app checks the linked file every two seconds. An unchanged file cannot identify a new login. Missing or incomplete exports leave the last valid snapshot in place. Use **Link gems → Stop watching** to disconnect the file and keep saved snapshots. Viewing equipped skills leaves your planned skills and checklist intact.
 
 ## Overlay controls
 
@@ -42,10 +53,10 @@ Switch to the game and press **Ctrl+Alt+B**. The overlay appears on the visible 
 | Hold Ctrl+Alt and press | Action |
 | --- | --- |
 | B | Show or hide the overlay |
-| Left / Right | Cycle skills, gear, passives and notes |
+| Left / Right | Cycle guide sections and equipped snapshots |
 | Page Up / Page Down | Change the selected section's stage |
 | Up / Down | Move between entries |
-| Enter | Check or uncheck the current entry |
+| Enter | Check or uncheck a guide entry |
 | Home / End | Scroll long details |
 
 Navigation shortcuts are global while the overlay is visible. Closing the manager releases the shortcuts. Profiles, selections and progress live in `$XDG_STATE_HOME/path-of-bao/state.json` (normally under `~/.local/state`). Each distinct guide source is stored once in a sibling `.guide` file. Keep the whole directory private and back it up together.
@@ -68,4 +79,4 @@ blood check && blood lint && blood build -o path-of-bao
 BAO_TEST_X11=1 xvfb-run -a blood test --engine native
 ```
 
-The desktop test needs a disposable X11 display. It takes the clipboard and grabs shortcuts to verify import, progress and click-through behavior. Installation tests use temporary game folders. A plain `blood test` runs without accessing your desktop.
+The desktop test needs a disposable X11 display. It takes the clipboard and grabs shortcuts to verify import, progress, login confirmation, snapshot refresh and click-through behavior. Installation tests use temporary game folders. A plain `blood test` runs without accessing your desktop.
