@@ -1,0 +1,111 @@
+namespace bao
+
+// Preserve the on-disk schema so existing guides resume at the same entry.
+@derive(std.Json)
+pub struct Record {
+    pub section: str = "",
+    pub positions: Map<str, u64> = Map.new(),
+    pub checked: Vec<str> = [],
+}
+
+@derive(std.Json)
+pub struct Saved {
+    pub source: str = "",
+    pub game: str = "",
+    pub guides: Map<str, Record> = Map.new(),
+}
+
+pub struct Session {
+    pub saved: Saved,
+    pub guide: Guide = Guide {},
+    pub digest: str = "",
+    pub record: Record = Record {},
+    pub section: u64 = 0,
+    pub stage: u64 = 0,
+    pub row: u64 = 0,
+}
+
+priv fn position(s: Session) -> str { "${s.record.section}/${s.stage}" }
+priv fn done(s: Session, row: u64) -> bool {
+    s.record.checked.contains("${position(s)}/$row")
+}
+
+priv fn remember(mut s: Session) {
+    if s.digest.is_empty() { return }
+    s.record.positions.insert(s.record.section.clone(), s.stage)
+    let key = position(s)
+    s.record.positions.insert(move key, s.row)
+    s.saved.guides.insert(s.digest.clone(), s.record.clone())
+}
+
+priv fn select_stage(mut s: Session, index: u64) {
+    s.stage = index % s.guide.sections[s.section].stages.len()
+    s.row = (s.record.positions.get(position(s)) ?? 0) % s.guide.sections[s.section].stages[s.stage].rows.len()
+}
+
+priv fn select_section(mut s: Session, index: u64) {
+    s.section = index % s.guide.sections.len()
+    s.record.section = s.guide.sections[s.section].title.clone()
+    let stage = s.record.positions.get(s.record.section) ?? 0
+    select_stage(mut s, stage)
+}
+
+priv fn activate(mut s: Session, move guide: Guide, source: str) {
+    s.guide = move guide
+    s.saved.source = source.trim()
+    s.digest = std.enc.hex_str(std.crypto.sha256(s.saved.source))
+    s.record = s.saved.guides.get(s.digest) ?? Record {}
+    let index: u64 = 0
+    for i in 0..s.guide.sections.len() {
+        if s.guide.sections[i].title == s.record.section { index = i }
+    }
+    select_section(mut s, index)
+}
+
+priv fn navigate(mut s: Session, key: str) {
+    if s.guide.sections.is_empty() { return }
+    let total = s.guide.sections[s.section].stages[s.stage].rows.len()
+    match key {
+        "Right" => select_section(mut s, s.section + 1),
+        "Left" => select_section(mut s, s.section + s.guide.sections.len() - 1),
+        "Next" => select_stage(mut s, s.stage + 1),
+        "Prior" => select_stage(mut s, s.stage + s.guide.sections[s.section].stages.len() - 1),
+        "Up" => s.row = (s.row + total - 1) % total,
+        "Down" => s.row = (s.row + 1) % total,
+        "Return" => {
+            let id = "${position(s)}/${s.row}"
+            if s.record.checked.contains(id) {
+                s.record.checked = s.record.checked.filter { entry => entry != id }
+            } else {
+                s.record.checked.push(move id)
+            }
+        },
+        _ => return,
+    }
+}
+
+test "resume legacy records, navigate and isolate per-stage progress" {
+    let saved = std.json.decode<Saved>(r#"{"source":"abc","guides":{"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad":{"section":"Gear","positions":{"Gear/0":1}}}}"#)?
+    let rows: Vec<Row> = [Row { title: "Gloves" }, Row { title: "Boots" }]
+    let guide = Guide { sections: [Section { title: "Gear", stages: [
+        Stage { title: "Acts", rows: rows.clone() }, Stage { title: "Maps", rows: rows.clone() }
+    ] }] }
+    let s = Session { saved: move saved }
+    activate(mut s, guide.clone(), "abc")
+    assert s.row == 1
+    navigate(mut s, "Return")
+    remember(mut s)
+    navigate(mut s, "Next")
+    assert !done(s, 1)
+    navigate(mut s, "Prior")
+    assert done(s, 1) && s.row == 1
+    let restored = Session { saved: std.json.decode<Saved>(std.json.encode(s.saved))? }
+    activate(mut restored, guide.clone(), "abc")
+    assert done(restored, 1)
+    navigate(mut restored, "Return")
+    assert !done(restored, 1)
+    navigate(mut restored, "Down")
+    assert restored.row == 0
+    activate(mut s, move guide, "another")
+    assert !done(s, 1)
+}
