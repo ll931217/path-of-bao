@@ -32,7 +32,7 @@ priv struct PassiveBinding {
 }
 
 priv fn bind_passives(mut t: Tracker, s: Session, stage: u64, pending: bool) -> bool {
-    let enabled = s.saved.follow && !pending && !s.saved.character.is_empty() && !s.digest.is_empty()
+    let enabled = !pending && !s.saved.character.is_empty() && !s.digest.is_empty()
     let old = t.binding
     if old.character == s.saved.character && old.digest == s.digest && old.stage == stage && old.enabled == enabled {
         return false
@@ -50,7 +50,7 @@ priv fn passive_id(tree: Map<str, TreePoint>, key: str) -> str {
 // Resolve .build string IDs and PoB hashes through the same graph. Do not
 // infer a match from a display name or the guide's suggested next point.
 priv fn apply_passives(mut s: Session, changes: Vec<PassiveChange>, pending: bool) -> bool {
-    if changes.is_empty() || !s.saved.follow || pending || s.saved.character.is_empty() || s.digest.is_empty() { return false }
+    if changes.is_empty() || pending || s.saved.character.is_empty() || s.digest.is_empty() { return false }
     let section = for i in 0..s.guide.sections.len() {
         if s.guide.sections[i].title == "Passives" { break i }
     } else { return false }

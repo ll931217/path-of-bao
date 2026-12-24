@@ -98,7 +98,7 @@ priv fn milestone(title: str, level: u64) -> u64 {
 }
 
 priv fn milestone_stage(s: Session, section: u64, fallback: u64) -> u64 {
-    if !s.saved.follow || s.saved.character.is_empty() || s.guide.sections.is_empty() { return fallback }
+    if s.saved.character.is_empty() || s.guide.sections.is_empty() { return fallback }
     let profile = s.saved.profiles.get(s.saved.character) ?? return fallback
     if profile.level == 0 { return fallback }
     let best: u64 = 0

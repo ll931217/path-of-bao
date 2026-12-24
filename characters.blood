@@ -151,7 +151,7 @@ priv fn read_levels(mut t: Tracker, mut saved: Saved) -> str needs { std.sys.Fs 
                 if t.connecting || t.login {
                     t.passives.clear()
                     if t.connecting { changed = "" }
-                } else if saved.follow && at + begin >= t.passive_floor && line.contains("allocated passive skill id: ") {
+                } else if at + begin >= t.passive_floor && line.contains("allocated passive skill id: ") {
                     if passive_change(line) is .Some(change) { t.passives.push(change.clone()) }
                 }
             }

@@ -96,8 +96,9 @@ test "follow explicit character level milestones without checking off stages" {
     assert milestone("Lv. 14-22", 17) == 14
     assert milestone("Act 1", 17) == 0
     assert milestone("Level 20", 17) == 0
-    let s = Session { saved: Saved { character: "Hero" } }
-    s.saved.profiles.insert("Hero", Character { level: 17 })
+    let saved = std.json.decode<Saved>(r#"{"character":"Hero","follow":false,"profiles":{"Hero":{"level":17}},"guides":{"old":{"checked":["Skills/0/1"]}}}"#)?
+    let s = Session { saved: move saved }
+    assert s.saved.guides.get("old")?.checked.contains("Skills/0/1")
     let rows: Vec<Row> = [Row { title: "Bow" }]
     let guide = Guide { sections: [Section { title: "Gear", stages: [
         Stage { title: "Level 1", rows: rows.clone() },
@@ -105,8 +106,8 @@ test "follow explicit character level milestones without checking off stages" {
         Stage { title: "Level 35", rows: move rows },
     ] }] }
     activate(mut s, move guide, "example")
-    assert s.stage == 0 && !follow_stage(mut s)
-    s.saved.follow = true
+    assert s.stage == 1
+    select_stage(mut s, 0)
     assert follow_stage(mut s) && s.stage == 1
     assert !done(s, 0)
     assert !follow_stage(mut s)

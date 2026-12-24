@@ -6,7 +6,7 @@ test "only complete fresh passive notices from the client reach Follow" {
         defer { std.r#test.TempDir.close_quiet(move tmp) }
         let path = "${tmp.path()}/Client.txt"
         let t = Tracker { path: path.clone() }
-        let saved = Saved { follow: true, character: "Hero" }
+        let saved = Saved { character: "Hero" }
         let prefix = "2026/12/24 16:56:12 1425281 f4ab5b1d [INFO Client 480] "
         let body = "Successfully allocated passive skill id: strength2, name: Attribute"
         let take = "$prefix$body"
@@ -31,11 +31,6 @@ test "only complete fresh passive notices from the client reach Follow" {
         std.sys.Fs.write_all(fd, std.bytes.of_str("$body\n$refund\n"))?
         let _ = read_levels(mut t, mut saved)
         assert t.passives.len() == 1 && !t.passives[0].taken
-        saved.follow = false
-        std.sys.Fs.write_all(fd, std.bytes.of_str("$take\n"))?
-        let _ = read_levels(mut t, mut saved)
-        assert t.passives.is_empty()
-        saved.follow = true
         let connect = "${prefix}Connected to hkg.login.pathofexile2.com in 6ms."
         let instance = "[DEBUG Client 480] Got Instance Details from login server"
         std.sys.Fs.write_all(fd, std.bytes.of_str("$take\n$connect\n$instance\n$take\n"))?
@@ -50,7 +45,7 @@ test "only complete fresh passive notices from the client reach Follow" {
 }
 
 test "confirmed points advance a numeric PoB route and survive Undo scan" {
-    let s = Session { saved: Saved { follow: true, character: "Hero" } }
+    let s = Session { saved: Saved { character: "Hero" } }
     let start = TreePoint { id: "0", start: true, classes: ["Druid"] }
     let first = TreePoint { id: "1", links: ["0", "2"] }
     s.tree.insert("0", move start)
@@ -78,7 +73,7 @@ test "confirmed points advance a numeric PoB route and survive Undo scan" {
 }
 
 test "native IDs follow the active guide only and skip ambiguous weapon sets" {
-    let s = Session { saved: Saved { follow: true, character: "Hero" } }
+    let s = Session { saved: Saved { character: "Hero" } }
     let guide = native_guide(r#"{"name":"Bear","skills":["Slam"],"passives":["attack_1","attack_2",{"id":"attack_3","weapon_set":1},"attack_4","attack_4"]}"#, Map.new())?
     activate(mut s, guide.clone(), "one")
     let t = Tracker {}
@@ -94,6 +89,6 @@ test "native IDs follow the active guide only and skip ambiguous weapon sets" {
     assert s.record.checked.is_empty()
     s.saved.character = "Other"
     assert bind_passives(mut t, s, 1, true)
-    s.saved.follow = false
+    s.saved.character = ""
     assert !apply_passives(mut s, changes, false)
 }
