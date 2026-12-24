@@ -133,8 +133,7 @@ priv fn display_selection(mut ui: Manager, mut s: Session, mut keys: Hotkeys, na
         message(ui, c"Saved build unavailable. Reimport its source to restore it.", true)
         return false
     }
-    for tab in ui.tabs { Gtk.destroy(tab) }
-    ui.tabs.clear()
+    clear_board(mut ui)
     if s.guide.sections.is_empty() {
         if keys.visible { toggle_hud(mut ui, mut keys) }
         Gtk.hide(ui.guide)

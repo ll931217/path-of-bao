@@ -1,0 +1,133 @@
+namespace bao
+
+priv struct Pane {
+    header: u64, stages: u64, content: u64, list: u64, counter: u64, stage: u64,
+    checks: Vec<u64> = [], marked: Vec<bool> = [],
+}
+
+priv fn clear_board(mut ui: Manager) needs { Gtk } {
+    if ui.sheet != 0 { Gtk.destroy(ui.sheet) }
+    ui.sheet = 0
+    ui.panes.clear()
+}
+
+priv fn pane_stage(s: Session, i: u64) -> u64 {
+    if s.section == i { return s.stage }
+    let section = s.guide.sections[i]
+    let saved = s.record.positions.get(section.title) ?? 0
+    milestone_stage(s, i, saved % section.stages.len())
+}
+
+priv fn pane(parent: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.mem.Arena } {
+    let box = Gtk.box_new(1, 7)
+    Gtk.pack(parent, box, 1, 1, 0)
+    let top = Gtk.box_new(0, 8)
+    Gtk.add(box, top)
+    let header = styled(Gtk.toggle(ctext(std.text.ascii_upper_str(section.title))), c"section")
+    Gtk.tooltip(header, c"Focus this section in the HUD")
+    Gtk.add(top, header)
+    let counter = styled(Gtk.label(c""), c"muted")
+    Gtk.add(top, counter)
+    Gtk.pack(top, Gtk.box_new(0, 0), 1, 1, 0)
+    let stages = selector()
+    for entry in section.stages { Gtk.append(stages, ctext(short_text(entry.title, 50))) }
+    Gtk.choose(stages, stage.to_i32())
+    Gtk.tooltip(stages, ctext(section.stages[stage].title))
+    Gtk.pack(top, stages, 1, 1, 0)
+    let content = Gtk.box_new(1, 5)
+    Gtk.pack(box, content, 1, 1, 0)
+    let scroll = styled(Gtk.scroll(0, 0), c"guide-rows")
+    Gtk.policy(scroll, 2, 1)
+    Gtk.min_height(scroll, 112)
+    let list = Gtk.list_new()
+    Gtk.add(scroll, list)
+    Gtk.pack(content, scroll, 1, 1, 0)
+    let p = Pane { header, stages, content, list, counter, stage }
+    let rows = section.stages[stage].rows
+    for i in 0..rows.len() {
+        let row = rows[i]
+        let line = Gtk.box_new(0, 8)
+        let number = i + 1
+        let index = styled(Gtk.label(ctext(if number < 10 { "0$number" } else { "$number" })), c"index")
+        Gtk.valign(index, 1)
+        Gtk.add(line, index)
+        let content = Gtk.box_new(1, 4)
+        Gtk.pack(line, content, 1, 1, 0)
+        let title = label(content, row.title, "row-title", true)
+        if !row.detail.is_empty() { let _ = label(content, row.detail, "muted", true) }
+        Gtk.add(list, line)
+        if section.title == EQUIPPED { continue }
+        let check = Gtk.switch_new()
+        Gtk.valign(check, 3)
+        Gtk.mnemonic(title, check)
+        Gtk.add(line, check)
+        p.checks.push(check)
+    }
+    p
+}
+
+priv fn band(title: str) -> u64 {
+    match title {
+        "Skills" | "Gear" => 0,
+        "Passives" => 1,
+        _ => 2,
+    }
+}
+
+priv fn rebuild(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
+    Gtk.hide(ui.empty)
+    Gtk.sensitive(ui.toggle, 1)
+    Gtk.text(ui.title, ctext(s.guide.title))
+    Gtk.tooltip(ui.title, ctext(s.guide.title))
+    let sections = s.guide.sections
+    let reset = ui.panes.len() != sections.len()
+    if !reset {
+        for i in 0..sections.len() {
+            if ui.panes[i].stage != pane_stage(s, i) { reset = true }
+        }
+    }
+    if reset {
+        clear_board(mut ui)
+        ui.sheet = Gtk.box_new(1, 14)
+        Gtk.pack(ui.board, ui.sheet, 1, 1, 0)
+        let groups: Vec<u64> = [0, 0, 0]
+        for section in sections { groups[band(section.title)] = 1 }
+        for k in 0..groups.len() {
+            if groups[k] == 0 { continue }
+            let group = Gtk.box_new(0, 20)
+            Gtk.pack(ui.sheet, group, 1, 1, 0)
+            groups[k] = group
+        }
+        for i in 0..sections.len() {
+            ui.panes.push(pane(groups[band(sections[i].title)], sections[i], pane_stage(s, i)))
+        }
+        ui.selection = motion.rest(s.section.to_f32())
+        Gtk.show(ui.guide)
+        for i in 0..sections.len() {
+            if sections[i].stages.len() == 1 { Gtk.hide(ui.panes[i].stages) }
+        }
+    }
+    if ui.animation.reduced { ui.selection = motion.rest(s.section.to_f32()) }
+    else { motion.retarget(mut ui.selection, s.section.to_f32()) }
+    reveal_section(mut ui.animation)
+}
+
+priv fn refresh_pane(mut p: Pane, s: Session, i: u64) -> u64 needs { Gtk, std.mem.Arena } {
+    let active = i == s.section
+    Gtk.set_active(p.header, if active { 1 } else { 0 })
+    let section = s.guide.sections[i]
+    let checked: u64 = 0
+    p.marked.clear()
+    for j in 0..p.checks.len() {
+        let enabled = s.record.checked.contains("${section.title}/${p.stage}/$j")
+        p.marked.push(enabled)
+        if enabled { checked += 1 }
+        Gtk.set_checked(p.checks[j], if enabled { 1 } else { 0 })
+    }
+    let total = p.marked.len()
+    Gtk.text(p.counter, ctext(if total == 0 { "SNAPSHOT" } else { "$checked / $total" }))
+    let target = if active { Gtk.row(p.list, s.row.to_i32()) } else { 0 }
+    Gtk.select(p.list, target)
+    if target != 0 { Gtk.focus(target) }
+    checked
+}

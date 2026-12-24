@@ -25,12 +25,12 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         DisplayTest.copy(Gtk.clipboard(Gtk.atom(c"CLIPBOARD", 0)), ctext(wrapped), -1)
         assert import_guide(mut ui, mut s, clipboard_text(), Map.new())
         assert s.guide.title == "Druid"
-        assert ui.checks.len() == 2
+        assert ui.panes[s.section].checks.len() == 2
         assert select_row(ui, mut s, "Down")
         assert s.row == 1
         assert select_row(ui, mut s, "Return")
         update_view(mut ui, s)
-        assert Gtk.checked(ui.checks[1]) != 0
+        assert Gtk.checked(ui.panes[s.section].checks[1]) != 0
         paint_motion(mut ui, 0.05)
         assert progress_value(ui.animation) > 0.0 && progress_value(ui.animation) < 0.5
         paint_motion(mut ui, 1.0)
@@ -49,8 +49,8 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         assert Gtk.visible(ui.hud.window) == 0
         let multi = r#"<PathOfBuilding2><Build/><Skills><Skill><Gem nameSpec="Arc"/></Skill></Skills><Notes>Use Arc</Notes></PathOfBuilding2>"#
         assert import_guide(mut ui, mut s, multi, Map.new())
-        assert ui.tabs.len() == 2
-        Gtk.set_active(ui.tabs[1], 1)
+        assert ui.panes.len() == 2
+        Gtk.set_active(ui.panes[1].header, 1)
         assert select_row(ui, mut s, "")
         rebuild(mut ui, s)
         update_view(mut ui, s)
@@ -60,7 +60,7 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         paint_motion(mut ui, 1.0)
         assert ui.selection.x == 1.0
         ui.animation.reduced = true
-        Gtk.set_active(ui.tabs[0], 1)
+        Gtk.set_active(ui.panes[0].header, 1)
         assert select_row(ui, mut s, "")
         rebuild(mut ui, s)
         assert ui.selection.x == 0.0
@@ -133,7 +133,7 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             select_section(mut s, 1)
             rebuild(mut ui, s)
             update_view(mut ui, s)
-            assert ui.checks.is_empty() && Gtk.visible(ui.progress) == 0
+            assert ui.panes[s.section].checks.is_empty() && Gtk.visible(ui.progress) == 0
             assert Gtk.visible(ui.hud.progress) == 0 && s.record.section == EQUIPPED
             assert s.pending_save && write_state(take_progress(mut s))
             let restored = load_saved() ?? Saved {}
@@ -155,14 +155,14 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             assert s.saved.scans.get("Caster")?[0].title == "Stormcaller Arrow"
             assert s.record.checked.is_empty()
 
-            // Exercise real tab clicks while the previous snapshot is still outstanding.
+            // Exercise section changes while the previous snapshot is still outstanding.
             let gear = r#"{"name":"Tab test","skills":[{"id":"Arc"}],"inventory_slots":[{"inventory_id":"Helm"}]}"#
             assert import_guide(mut ui, mut s, gear, names)
             save_progress(ui, mut s)
             let in_flight = take_progress(mut s)
             let previous = read_state()
             for tab in [1u64, 0u64, 1u64] {
-                Gtk.set_active(ui.tabs[tab], 1)
+                Gtk.set_active(ui.panes[tab].header, 1)
                 dispatch(mut ui, mut s, mut keys, names)
                 assert s.section == tab && s.pending_save
                 assert read_state() == previous
