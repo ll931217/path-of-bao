@@ -80,11 +80,16 @@ priv fn groups(nodes: Vec<Element>, parent: u64, tag: str) -> Vec<u64> {
     groups
 }
 
-priv fn gem_title(gem: Element) -> str {
+priv fn gem_identity(gem: Element) -> str {
     if gem.attr("enabled") == "false" { return "" }
     let name = gem.attr("nameSpec")
     if name.is_empty() { name = gem_name(gem.attr("gemId")) }
     if name.is_empty() { name = gem_name(gem.attr("skillId")) }
+    name
+}
+
+priv fn gem_title(gem: Element) -> str {
+    let name = gem_identity(gem)
     if name.is_empty() { return "" }
     let display = combine(name, " ", gem.attr("level"))
     let quality = gem.attr("quality")

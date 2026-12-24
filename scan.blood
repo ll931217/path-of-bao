@@ -28,6 +28,7 @@ priv fn apply_reading(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     if result.rows.is_empty() { return }
     let who = s.saved.character.clone()
     let count = result.rows.len()
+    let changes = scan_changes(s.saved, result.rows)
     s.saved.scans.insert(who.clone(), move result.rows)
     let digest = s.digest.clone()
     if !display_selection(mut ui, mut s, mut keys, who, digest, names) { return }
@@ -36,7 +37,9 @@ priv fn apply_reading(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     s.row = 0
     rebuild(mut ui, s)
     update_view(mut ui, s)
-    message(ui, ctext("$who · $count visible names in Last scan. Hover a support gem to scan its name."), false)
+    if changes.is_empty() {
+        message(ui, ctext("$who · $count visible names in Last scan. Hover a support gem and press Ctrl+Alt+G."), false)
+    } else { report_gems(ui, who, changes) }
     save_progress(ui, mut s)
 }
 

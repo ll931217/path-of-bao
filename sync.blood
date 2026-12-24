@@ -51,9 +51,10 @@ priv fn receive_snapshot(mut ui: Manager, mut s: Session, mut keys: Hotkeys, nam
     move link: GearLink, move snap: Snapshot, manual: bool)
     needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
     let follow = manual || snap.current
+    let changes = if manual { "" } else { export_changes(s.saved, link, snap) }
     let name = apply_snapshot(mut s.saved, move link, move snap)
     ui.picker.warned = false
-    if !follow && name != s.saved.character {
+    if !follow && (ui.picker.needs_identity || name != s.saved.character) {
         let pending = ui.picker.pending
         refresh_picker(mut ui.picker, s)
         if pending > 0 {
@@ -66,6 +67,7 @@ priv fn receive_snapshot(mut ui: Manager, mut s: Session, mut keys: Hotkeys, nam
     let profile = s.saved.profiles.get(name) ?? Character {}
     if !display_selection(mut ui, mut s, mut keys, name, profile.selected, names) { return }
     if follow { ui.picker.needs_identity = false }
+    if !ui.picker.needs_identity && !changes.is_empty() { report_gems(ui, name, changes) }
     if manual {
         select_section(mut s, s.guide.sections.len() - 1)
         select_stage(mut s, 0)

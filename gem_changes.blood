@@ -1,0 +1,87 @@
+namespace bao
+
+// Subtract counts, not sets. Two different skills can use the same support.
+priv fn extra_gems(left: Vec<str>, right: Vec<str>) -> str {
+    let counts = Map.new<str, u64>()
+    for name in right {
+        let n = counts.get(name) ?? 0
+        counts.insert(name.clone(), n + 1)
+    }
+    let extra: Vec<str> = []
+    for name in left {
+        let n = counts.get(name) ?? 0
+        if n > 0 { counts.insert(name.clone(), n - 1) }
+        else { extra.push(short_text(name, 44)) }
+    }
+    if extra.len() > 2 { return "${extra[0]}, ${extra[1]} +${extra.len() - 2} more" }
+    std.text.join(extra, ", ")
+}
+
+priv fn gem_changes(before: Vec<str>, after: Vec<str>, scan: bool) -> str {
+    let added = extra_gems(after, before)
+    let removed = extra_gems(before, after)
+    let parts: Vec<str> = []
+    if !added.is_empty() { parts.push(if scan { "Newly visible · $added" } else { "Equipped · $added" }) }
+    if !removed.is_empty() { parts.push(if scan { "Out of view · $removed" } else { "Unequipped · $removed" }) }
+    std.text.join(parts, "   /   ")
+}
+
+priv fn export_changes(saved: Saved, link: GearLink, snap: Snapshot) -> str {
+    if link.path.is_empty() || link.path != saved.link.path { return "" }
+    let name = profile_name(saved, snap.name)
+    let .Some(old) = saved.loadouts.lookup(name) else { return "" }
+    // Older saves contain formatted rows only. Establish a baseline on the next refresh.
+    if old.label != snap.gems.label || (old.names.is_empty() && !old.rows.is_empty()) { return "" }
+    gem_changes(old.names, snap.gems.names, false)
+}
+
+priv fn scan_changes(saved: Saved, rows: Vec<Row>) -> str {
+    let .Some(old) = saved.scans.lookup(saved.character) else { return "" }
+    // A single tooltip does not tell us whether another support is equipped.
+    let before: Vec<str> = []
+    let after: Vec<str> = []
+    for row in old { if row.detail == "Skill" { before.push(row.title.clone()) } }
+    for row in rows { if row.detail == "Skill" { after.push(row.title.clone()) } }
+    if before.is_empty() || after.is_empty() { return "" }
+    gem_changes(before, after, true)
+}
+
+priv fn report_gems(ui: Manager, who: str, changes: str) needs { Gtk, std.mem.Arena } {
+    message(ui, ctext("$who · $changes"), false)
+    if Gtk.visible(ui.hud.window) != 0 { Gtk.text(ui.hud.upcoming, ctext(changes)) }
+}
+
+test "linked export compares skills and supports per character including the last removal" {
+    let saved = Saved { character: "Storm" }
+    let link = GearLink { path: "/character.json" }
+    let data = r#"{"character":{"name":"Storm","level":42,"skills":[{"typeLine":"Arc","properties":[{"name":"Level","values":[["12",0]]}],"socketedItems":[{"typeLine":"Chain II"},{"typeLine":"Rage"}]}]}}"#
+    let first = character_snapshot(data)?
+    assert export_changes(saved, link, first).is_empty()
+    let _ = apply_snapshot(mut saved, link.clone(), move first)
+    assert export_changes(saved, link, character_snapshot(data.replace("12", "13"))?).is_empty()
+    let next = character_snapshot(data.replace("Chain II", "Chain III"))?
+    assert export_changes(saved, link, next) == "Equipped · Chain III   /   Unequipped · Chain II"
+    assert export_changes(saved, link, character_snapshot(data.replace("Storm", "Other"))?).is_empty()
+    assert export_changes(saved, GearLink { path: "/other" }, next).is_empty()
+    let empty = character_snapshot(r#"{"character":{"name":"Storm","level":42,"skills":[]}}"#)?
+    assert export_changes(saved, link, empty) == "Unequipped · Arc, Chain II +1 more"
+    assert gem_changes(["Arc", "Chain", "Chain"], ["Chain", "Arc"], false) == "Unequipped · Chain"
+}
+
+test "PoB changes ignore formatting, quality, level and notes" {
+    let xml = r#"<PathOfBuilding2><Build/><Skills><Skill><Gem nameSpec="Spark" level="12" quality="10" note="Keep"/><Gem nameSpec="Rage"/></Skill></Skills></PathOfBuilding2>"#
+    let .Some(first) = pob_snapshot(xml, "Hero") else { assert false; return }
+    let .Some(next) = pob_snapshot(xml.replace("12", "15").replace("10", "20").replace("Keep", "New"), "Hero") else { assert false; return }
+    assert first.gems.names.len() == 2
+    assert gem_changes(first.gems.names, next.gems.names, false).is_empty()
+}
+
+test "scans compare visible skills without treating lost tooltips as gem removals" {
+    let s = Saved { character: "Hero" }
+    let tooltip = Row { title: "Rage", detail: "Support gem" }
+    let arc = Row { title: "Arc", detail: "Skill" }
+    s.scans.insert("Hero", [arc.clone(), tooltip.clone()])
+    assert scan_changes(s, [arc.clone()]).is_empty()
+    assert scan_changes(s, [tooltip.clone()]).is_empty()
+    assert scan_changes(s, [Row { title: "Spark", detail: "Skill" }]) == "Newly visible · Spark   /   Out of view · Arc"
+}

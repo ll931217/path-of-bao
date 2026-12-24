@@ -1,7 +1,11 @@
 namespace bao
 
 @derive(std.Json)
-pub struct Loadout { pub label: str, pub rows: Vec<Row> = [], pub hashes: Vec<str> = [] }
+pub struct Loadout {
+    pub label: str, pub rows: Vec<Row> = [], pub hashes: Vec<str> = [],
+    // Keep item names before adding levels, quality and notes to the display text.
+    pub names: Vec<str> = [],
+}
 
 priv struct Snapshot {
     name: str,
@@ -11,10 +15,11 @@ priv struct Snapshot {
     gems: Loadout,
 }
 
-priv fn item_title(item: std.json.Cursor) -> str fails { std.json.Bad, InvalidGuide } {
+priv fn item_title(item: std.json.Cursor, mut names: Vec<str>) -> str fails { std.json.Bad, InvalidGuide } {
     let title = field_text(item, "typeLine")?.trim()
     if title.is_empty() { title = field_text(item, "baseType")?.trim() }
     if title.is_empty() || title.len() > 180 { fail InvalidGuide {} }
+    names.push(title.clone())
     if item.get_field("properties")? is .Some(props) {
         let properties = props
         while properties.next_elem()? is .Some(prop) {
@@ -56,13 +61,13 @@ priv fn character_snapshot(text: str) -> Snapshot fails { std.json.Bad, InvalidG
     }
     while skills.next_elem()? is .Some(item) {
         if gems.rows.len() >= 64 { fail InvalidGuide {} }
-        let title = item_title(item)?
+        let title = item_title(item, mut gems.names)?
         let linked: Vec<str> = []
         if item.get_field("socketedItems")? is .Some(items) {
             let list = items
             while list.next_elem()? is .Some(gem) {
                 if linked.len() >= 12 { fail InvalidGuide {} }
-                linked.push(item_title(gem)?)
+                linked.push(item_title(gem, mut gems.names)?)
             }
         }
         gems.rows.push(Row { title, detail: std.text.join(linked, " · ") })
@@ -95,6 +100,7 @@ priv fn pob_snapshot(text: str, name: str) -> Option<Snapshot> {
                     let gem = gem_title(nodes[child])
                     if gem.is_empty() { continue }
                     if gem.len() > 256 || linked.len() >= 12 { return .None }
+                    gems.names.push(gem_identity(nodes[child]))
                     if row.title.is_empty() { row.title = move gem } else { linked.push(move gem) }
                 }
                 if row.title.is_empty() { continue }
