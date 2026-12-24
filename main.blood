@@ -12,7 +12,7 @@ pub fn decode(code: str) -> Vec<u8> fails { std.Malformed, std.compress.deflate.
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, Gtk, X11, Ocr, std.Unsafe } {
+    provide { std.sys.Host, std.tasks.PoolTasks, Gtk, X11, Ocr, std.Unsafe } {
         let path = ""
         let hud = false
         for arg in std.os.args() {

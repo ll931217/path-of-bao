@@ -3,7 +3,7 @@ Package {
     version: "0.1.0"
     toolchain: "0.0.22"
     entry: "bao.main"
-    caps: [.Stdio, .Fs, .Env, .Process]
+    caps: [.Stdio, .Fs, .Env, .Process, .Scheduler]
     deps: [Dep { name: "xml", source: .Blood }, Dep { name: "motion", source: .Blood }]
     ffi: Ffi {
         symbols: ["FcConfigGetCurrent", "FcConfigAppFontAddFile", "gtk_*", "gdk_*", "g_*", "X*", "xcb_*", "free", "usleep", "TessBaseAPI*", "TessDeleteText"]

@@ -32,6 +32,7 @@ pub struct Saved {
 
 pub struct Session {
     pub saved: Saved,
+    priv pending_save: bool = false,
     pub guide: Guide = Guide {},
     pub digest: str = "",
     pub record: Record = Record {},

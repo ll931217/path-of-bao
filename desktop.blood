@@ -21,9 +21,12 @@ priv fn save_progress(ui: Manager, mut s: Session) needs { Gtk, std.sys.Fs, std.
         s.saved.source = ""
     }
     remember(mut s)
-    if !write_state(std.json.encode(s.saved)) {
-        message(ui, c"Could not save your progress. Check the state folder permissions.", true)
-    }
+    s.pending_save = true
+}
+
+priv fn take_progress(mut s: Session) -> str {
+    s.pending_save = false
+    std.json.encode(s.saved)
 }
 
 priv fn display_folder(ui: Manager, game: str) needs { Gtk, std.mem.Arena } {
@@ -163,8 +166,23 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
     }
 }
 
+priv fn frame(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>, mut last: i64)
+    -> bool needs { Gtk, X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env, std.tasks.Tasks } {
+    while Gtk.pending() != 0 { let _ = Gtk.iterate(0) }
+    if Gtk.visible(ui.window) == 0 { return false }
+    provide { std.mem.Arena } { dispatch(mut ui, mut s, mut keys, names) }
+    if Gtk.visible(ui.window) == 0 { return false }
+    let now = Gtk.now()
+    // Cap the first step after modal dialogs so a new reveal still plays.
+    let dt = std.num.clamp((now - last).to_f64() / 1_000_000.0, 0.0, 0.05)
+    last = now
+    paint_motion(mut ui, dt)
+    std.tasks.sleep(std.time.millis(16)) ?? return false
+    true
+}
+
 priv fn run_desktop(path: str, hud: bool) -> u8
-    needs { Gtk, X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    needs { Gtk, X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks } {
     provide { std.mem.Arena } { load_fonts() }
     Gtk.backends(c"x11")
     if Gtk.init(0, 0) == 0 {
@@ -214,21 +232,40 @@ priv fn run_desktop(path: str, hud: bool) -> u8
         if keys.scan_code == 0 { message(ui, c"Ctrl+Alt+G is unavailable. Check your i3 shortcuts.", true) }
         if hud && !s.guide.sections.is_empty() { toggle_hud(mut ui, mut keys) }
     }
+    let dir = app_dir(false)
     let last = Gtk.now()
-    loop {
-        while Gtk.pending() != 0 { let _ = Gtk.iterate(0) }
-        if Gtk.visible(ui.window) == 0 { break }
-        provide { std.mem.Arena } { dispatch(mut ui, mut s, mut keys, names) }
-        if Gtk.visible(ui.window) == 0 { break }
-        let now = Gtk.now()
-        // Cap the first step after modal dialogs so a new reveal still plays.
-        let dt = std.num.clamp((now - last).to_f64() / 1_000_000.0, 0.0, 0.05)
-        last = now
-        paint_motion(mut ui, dt)
-        let _ = Gtk.sleep(16000)
+    let open = true
+    let saved_ok = true
+    while open || s.pending_save {
+        if !s.pending_save {
+            open = frame(mut ui, mut s, mut keys, names, mut last)
+            continue
+        }
+        // Keep processing GTK events during durable writes. Changes during a flush
+        // are coalesced into one later snapshot, so a stale write can never win.
+        let snapshot = take_progress(mut s)
+        let finished = std.sync.Atomic.new(false)
+        saved_ok = scope {
+            let writer = fork {
+                let ok = write_state_in(dir, snapshot)
+                finished.store(true, .Release)
+                ok
+            }
+            while open && !finished.load(.Acquire) {
+                open = frame(mut ui, mut s, mut keys, names, mut last)
+            }
+            std.tasks.Task.join_ok(move writer)
+        }
+        if !saved_ok && open {
+            message(ui, c"Could not save your progress. Check the state folder permissions.", true)
+        }
     }
     close_hotkeys(mut keys)
     Gtk.destroy(ui.hud.window)
     Gtk.release(ui.window)
+    if !saved_ok {
+        std.sys.Stdio.eprintln("Could not save the latest Path of Bao progress.")
+        return 1
+    }
     0
 }

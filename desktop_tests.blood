@@ -74,6 +74,8 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             assert register_character(mut s.saved, "Caster")
             assert import_guide(mut ui, mut s, r#"{"name":"Bow","passives":["1"]}"#, names)
             save_progress(ui, mut s)
+            // A GTK event must finish without waiting for a state-file flush.
+            assert read_state().is_empty()
             let bow = s.digest.clone()
             assert import_guide(mut ui, mut s, r#"{"name":"Staff","passives":["2"]}"#, names)
             navigate(mut s, "Return")
@@ -94,6 +96,9 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             Gtk.choose(ui.picker.character, 0)
             assert picker_events(mut ui, mut s, mut keys, names)
             assert s.digest == staff && done(s, 0)
+            assert s.pending_save && read_state().is_empty()
+            assert write_state(take_progress(mut s))
+            assert !s.pending_save
             let saved = load_saved() ?? Saved {}
             assert saved.profiles.get("Caster")?.selected == staff
             assert saved.source.is_empty()
@@ -130,6 +135,7 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             update_view(mut ui, s)
             assert ui.checks.is_empty() && Gtk.visible(ui.progress) == 0
             assert Gtk.visible(ui.hud.progress) == 0 && s.record.section == EQUIPPED
+            assert s.pending_save && write_state(take_progress(mut s))
             let restored = load_saved() ?? Saved {}
             assert restored.loadouts.get("Caster")?.rows[0].title == "Spark"
             assert restored.link.path == file && restored.character == "Caster"
@@ -148,6 +154,23 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             apply_reading(mut ui, mut s, mut keys, names, Reading { error: "No match" })
             assert s.saved.scans.get("Caster")?[0].title == "Stormcaller Arrow"
             assert s.record.checked.is_empty()
+
+            // Exercise real tab clicks while the previous snapshot is still outstanding.
+            let gear = r#"{"name":"Tab test","skills":[{"id":"Arc"}],"inventory_slots":[{"inventory_id":"Helm"}]}"#
+            assert import_guide(mut ui, mut s, gear, names)
+            save_progress(ui, mut s)
+            let in_flight = take_progress(mut s)
+            let previous = read_state()
+            for tab in [1u64, 0u64, 1u64] {
+                Gtk.set_active(ui.tabs[tab], 1)
+                dispatch(mut ui, mut s, mut keys, names)
+                assert s.section == tab && s.pending_save
+                assert read_state() == previous
+            }
+            let id = progress_key(s.saved.character, s.digest)
+            assert std.json.decode<Saved>(in_flight)?.guides.get(id)?.section == "Skills"
+            assert write_state(take_progress(mut s))
+            assert std.json.decode<Saved>(read_state())?.guides.get(id)?.section == "Gear"
         }
         // Exercise the real OCR pipeline with an offscreen label, independent of the user's desktop.
         let panel = DisplayTest.offscreen()
