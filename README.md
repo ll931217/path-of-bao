@@ -32,7 +32,7 @@ The progress bar and guide transitions use [Blood’s motion library](https://gi
 
 At startup and when selecting **Game folder**, Path of Bao reads PoE2’s `active_builds` from `poe2_production_Config.ini`. It imports available local files from `BuildPlanner` and keeps the characters even when their files are missing. Choosing another guide overrides the planner selection. These actions leave the game files untouched.
 
-**Follow** is optional. The app reads the last 4 MiB of the client log for known characters’ last observed levels and classes, then checks new lines every two seconds. For the Lutris layout it looks for `logs/Client.txt` in the Wine prefix. Override the path with `BAO_CLIENT_LOG=/absolute/path/to/Client.txt`. Detection uses English system messages. The app saves the resulting levels and classes, never the log or chat.
+**Follow** is optional. Turn it on to scan the focused game once when you press **C** (Character), **G** (Skills) or **P** (Passives). Turn it off for manual scans only. This also turns off automatic character and stage switching. The app reads the last 4 MiB of the client log for known characters’ last observed levels and classes, then checks new lines every two seconds. For the Lutris layout it looks for `logs/Client.txt` in the Wine prefix. Override the path with `BAO_CLIENT_LOG=/absolute/path/to/Client.txt`. Detection uses English system messages. The app saves the resulting levels and classes, never the log or chat.
 
 With Follow on, a fresh level-up or death notice for a saved character switches to their build. The highest matching level label in each section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Historical messages never switch profiles.
 
@@ -47,8 +47,8 @@ Skills, Gear and Passives share one page. Click a section heading or a row to fo
 ### Scan allocated passives
 
 1. Select or scan the correct character and build. The passive tree itself does not identify your character.
-2. Open the in-game passive tree. Zoom out until the central portrait, the bright star on its rim and a continuous path of at least three allocated regular nodes are visible. Move the pointer away from the path to dismiss tooltips.
-3. Press **Ctrl+Alt+G** once. Path of Bao matches the star, portrait and lit node positions against the build's tree, checks the matching planned passives, and focuses the next reachable point. Review the result in **List**. **Undo scan** removes just the checks added by the most recent scan that added points to this character and build.
+2. Open the in-game passive tree with **P**. With **Follow** on, this starts a scan. Zoom out until the central portrait, the bright star on its rim and a continuous path of at least three allocated regular nodes are visible. Move the pointer away from the path to dismiss tooltips.
+3. If you adjusted the view or **Follow** is off, press **Ctrl+Alt+G** to scan the current view. Path of Bao matches the star, portrait and lit node positions against the build's tree, checks the matching planned passives, and focuses the next reachable point. Review the result in **List**. **Undo scan** removes just the checks added by the most recent scan that added points to this character and build.
 
 Only regular passives connected to the visible start can be detected. Partly hidden paths, different tree versions, very small nodes, search highlights and unusual display settings can cause misses or false matches. Clear any search, adjust the zoom and scan again. Scans never uncheck points. Correct individual checks manually after a refund. Check ascendancy and weapon-set changes separately.
 
@@ -56,17 +56,19 @@ Level-ups can change the stage. The log and skill scans cannot identify allocate
 
 ## Login and equipped gems
 
-Enable **Follow** and show the overlay before logging in. When the English PoE2 log records a login connection followed by the first instance, the HUD asks which saved character you chose. Scan your character as described below or hold **Ctrl+Alt**, cycle with **Left / Right** and press **Enter** to confirm. With the HUD hidden, use the manager’s character picker. A zone change alone won't trigger the prompt. If you change characters without reconnecting to the login server, use the picker.
+Enable **Follow** and show the overlay before logging in. When the English PoE2 log records a login connection followed by the first instance, the HUD asks which saved character you chose. Scan your character as described below or hold **Ctrl+Alt**, cycle with **Left / Right** and press **Enter** to confirm. With the HUD hidden, press **C** in game or use the manager’s character picker. A zone change alone won't trigger the prompt. If you change characters without reconnecting to the login server, use the picker.
 
 The login lines do not include your name or equipped gems. Direct account access requires [a registered GGG application](https://www.pathofexile.com/developer/docs). Path of Bao works locally and does not ask for credentials.
 
 ### Scan the focused game
 
-1. Save the exact name of each character in the manager. Open the in-game **Character** panel and press **Ctrl+Alt+G**. A unique match selects that profile and its last build. After a detected login, confirm or scan your character before scanning skills. A matching level-up or death also resolves the login automatically with Follow enabled.
-2. Open **Skills** and press **Ctrl+Alt+G** again. **Equipped → Last scan** shows the recognized names for the selected character. Hover a support gem so its tooltip is visible and scan again to include its name. Each successful skills scan replaces just the previous scan for that character. An empty result leaves it intact.
+1. Save the exact name of each character in the manager. With **Follow** on, press **C** in game to open **Character**. A unique match selects that profile and its last build. After a detected login, confirm or scan your character before scanning skills. A matching level-up or death also resolves the login automatically with Follow enabled.
+2. Press **G** to open **Skills**. **Equipped → Last scan** shows the recognized names for the selected character. To include a support gem, hover it and press **Ctrl+Alt+G** while the tooltip is visible. Each successful skills scan replaces just the previous scan for that character. An empty result leaves it intact.
 3. Check the result against the panel. The scanner expects English text, Latin character names of at least three letters or digits, and the default left-side keyboard and mouse layout. UI scaling, letterboxing, scrolling and obscured text can cause misses. Icons alone cannot identify supports. The scan does not infer support tiers, levels or links. Use a linked export for those details.
 
-The shortcut works even with the HUD hidden. Following [GGG’s overlay rules](https://www.pathofexile.com/developer/docs), the app takes a single in-memory capture of the focused game window per manual press. It briefly hides the HUD to keep it out of the image. It saves matched names and categories or the recognized guide checks. Screenshots and raw OCR text are never stored or uploaded. Login and log events never trigger a capture.
+Both scan modes work with the HUD hidden. The automatic scanner checks the standard unmodified **C**, **G** and **P** keys while the game has focus. It waits 350 ms for the panel to appear. Holding a key does not repeat the scan. Switching windows cancels a pending scan. Closing a panel with the same key can also trigger a scan. A miss leaves your previous results intact. The scanner suppresses these shortcuts during chat opened with Enter. Use Escape to clear that state if Enter served another purpose. For remapped controls, mouse clicks, or a second look after scrolling, use **Ctrl+Alt+G**.
+
+Following [GGG’s overlay rules](https://www.pathofexile.com/developer/docs), the app takes a single in-memory capture of the focused game window per manual keypress. It never grabs or sends the plain panel keys. It briefly hides the HUD to keep it out of the image. It saves matched names and categories or the recognized guide checks. Screenshots and raw OCR text are never stored or uploaded. Login and log events never trigger a capture.
 
 ### Link a character export
 

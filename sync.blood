@@ -9,7 +9,7 @@ priv fn show_prompt(ui: Manager) needs { Gtk, std.mem.Arena } {
     Gtk.text(ui.hud.counter, ctext("${ui.picker.pending} / $total"))
     Gtk.text(ui.hud.stage, c"Which character are you playing?")
     Gtk.text(ui.hud.title, ctext(who))
-    Gtk.text(ui.hud.detail, c"Ctrl+Alt+G scans the Character panel")
+    Gtk.text(ui.hud.detail, c"Press C to open Character and scan")
     Gtk.min_height(ui.hud.scroll, 26)
     Gtk.resize(ui.hud.window, 382, 1)
     Gtk.text(ui.hud.upcoming, c"Ctrl+Alt  ← →  Choose   Enter  Confirm")
@@ -18,12 +18,12 @@ priv fn show_prompt(ui: Manager) needs { Gtk, std.mem.Arena } {
 priv fn prompt_login(mut ui: Manager, keys: Hotkeys) needs { Gtk, std.mem.Arena } {
     ui.picker.needs_identity = true
     if !keys.visible || ui.picker.names.len() < 2 {
-        message(ui, c"Login detected. Choose a character or press Ctrl+Alt+G on the Character panel.", false)
+        message(ui, c"Login detected. Press C in game to scan or choose a saved character.", false)
         return
     }
     ui.picker.pending = std.num.max(1, ui.picker.person)
     show_prompt(ui)
-    message(ui, c"Login detected. Confirm your character on the overlay or use the character picker.", false)
+    message(ui, c"Login detected. Press C in game to scan or confirm your character on the overlay.", false)
 }
 
 priv fn login_key(mut ui: Manager, mut s: Session, mut keys: Hotkeys, key: str, names: Map<str, str>)
