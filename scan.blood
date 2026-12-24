@@ -61,26 +61,36 @@ priv fn scan_passives(frame: u64, mut ui: Manager, mut s: Session)
     false
 }
 
-// The only screen read is here, reached directly from the manual shortcut.
+// Each trigger consumes one frame. A panel key only runs the corresponding recognizer.
 // Hide the click-through HUD while grabbing the game so its labels cannot become OCR input.
-priv fn scan_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
+priv fn scan_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>, target: ScanTarget)
     needs { Gtk, X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env, std.mem.Arena } {
+    let manual = target == .Manual
+    if !manual && target != .Character && (ui.picker.needs_identity || s.saved.character.is_empty()) { return }
+    let expected = if manual { 0 } else { keys.panels.window }
     let visible = keys.visible
     if visible {
         toggle_hud(mut ui, mut keys)
         let _ = Gtk.sleep(35000)
     }
-    let frame = capture_game()
+    let frame = capture_game(expected)
     if visible {
         toggle_hud(mut ui, mut keys)
         if ui.picker.pending > 0 { Gtk.hide(ui.hud.progress) }
     }
     if frame == 0 {
-        scan_error(ui, "Focus Path of Exile to scan.")
+        if manual { scan_error(ui, "Focus Path of Exile to scan.") }
         return
     }
     defer { X11.unref(frame) }
-    if scan_passives(frame, mut ui, mut s) { return }
-    let result = read_panel(frame, s.saved)
+    if manual || target == .Passives {
+        if scan_passives(frame, mut ui, mut s) || !manual { return }
+    }
+    let result = read_panel(frame, s.saved, target)
+    // Closing a panel uses the same key. A miss should leave the current view alone.
+    if !manual {
+        if !result.error.is_empty() { return }
+        if target == .Character && (result.name.is_empty() || (result.name == s.saved.character && !ui.picker.needs_identity)) { return }
+    }
     apply_reading(mut ui, mut s, mut keys, names, move result)
 }

@@ -114,7 +114,10 @@ priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk } 
 
 priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
     needs { Gtk, X11, Ocr, std.Unsafe, std.mem.Arena, std.sys.Fs, std.sys.Env } {
-    if picker_events(mut ui, mut s, mut keys, names) { return }
+    if picker_events(mut ui, mut s, mut keys, names) {
+        keys.panels.due = 0
+        return
+    }
     if clicked(ui.paste) {
         // GTK may process a close event while waiting on another clipboard owner.
         let text = clipboard_text()
@@ -143,7 +146,12 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
     }
     let key = poll_key(mut keys)
     if key == "g" {
-        scan_game(mut ui, mut s, mut keys, names)
+        reset_panels(mut keys.panels)
+        scan_game(mut ui, mut s, mut keys, names, .Manual)
+        return
+    }
+    if poll_panel(mut keys.panels, s.saved.follow) is .Some(target) {
+        scan_game(mut ui, mut s, mut keys, names, target)
         return
     }
     if login_key(mut ui, mut s, mut keys, key, names) { return }

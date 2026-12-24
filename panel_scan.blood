@@ -1,0 +1,138 @@
+namespace bao
+
+// XQueryKeymap writes 32 bytes, bit n representing X keycode n on x86-64.
+// Keep this sample local. Only the panel and control key states survive a frame.
+@repr(C) @derive(Copy)
+pub struct KeyBits { pub a: u64 = 0, pub b: u64 = 0, pub c: u64 = 0, pub d: u64 = 0 }
+
+priv fn pressed(bits: KeyBits, code: u8) -> bool {
+    if code == 0 { return false }
+    let word = match code / 64 { 0 => bits.a, 1 => bits.b, 2 => bits.c, _ => bits.d }
+    ((word >> (code % 64).to_u64()) & 1) != 0
+}
+
+@derive(Copy, Eq)
+priv enum ScanTarget { Manual, Character, Skills, Passives }
+
+priv struct PanelWatch {
+    window: u64 = 0, game: bool = false,
+    codes: Vec<u8> = [],
+    held: bool = true, enter: bool = true, chat: bool = false,
+    pending: ScanTarget = .Manual, due: i64 = 0,
+}
+
+priv fn panel_codes() -> Vec<u8> needs { X11 } {
+    let display = X11.xdisplay(X11.display())
+    let codes: Vec<u8> = []
+    // C, G, P, Return, keypad Enter, Escape, and both Shift/Ctrl/Alt/Super keys.
+    for symbol in [0x63u64, 0x67, 0x70, 0xff0d, 0xff8d, 0xff1b, 0xffe1, 0xffe2, 0xffe3, 0xffe4, 0xffe9, 0xffea, 0xffeb, 0xffec] {
+        codes.push(X11.keycode(display, symbol))
+    }
+    codes
+}
+
+priv fn reset_panels(mut watch: PanelWatch) {
+    watch.window = 0
+    watch.game = false
+    watch.held = true
+    watch.enter = true
+    watch.chat = false
+    watch.due = 0
+}
+
+// A press arms one capture after the opening animation. Releasing a modifier
+// while G is held must never turn a manual scan into a second, automatic scan.
+priv fn panel_step(mut watch: PanelWatch, bits: KeyBits, now: i64) -> Option<ScanTarget> {
+    let c = pressed(bits, watch.codes[0])
+    let g = pressed(bits, watch.codes[1])
+    let p = pressed(bits, watch.codes[2])
+    let enter = pressed(bits, watch.codes[3]) || pressed(bits, watch.codes[4])
+    let escape = pressed(bits, watch.codes[5])
+    let modified = false
+    for i in 6..watch.codes.len() {
+        if pressed(bits, watch.codes[i]) { modified = true }
+    }
+    let was_held = watch.held
+    watch.held = c || g || p
+    if enter && !watch.enter && !modified { watch.chat = !watch.chat }
+    watch.enter = enter
+    if escape { watch.chat = false }
+    if watch.chat || escape || enter || modified {
+        watch.due = 0
+        return .None
+    }
+    if watch.held && !was_held {
+        watch.pending = if c { .Character } else if g { .Skills } else { .Passives }
+        watch.due = now + 350_000
+    }
+    if watch.due == 0 || now < watch.due { return .None }
+    let late = now - watch.due
+    watch.due = 0
+    if late > 250_000 { return .None }
+    .Some(watch.pending)
+}
+
+priv fn poll_panel(mut watch: PanelWatch, follow: bool) -> Option<ScanTarget> needs { X11, Gtk } {
+    if !follow {
+        reset_panels(mut watch)
+        return .None
+    }
+    let active = X11.active(X11.screen())
+    if active == 0 {
+        reset_panels(mut watch)
+        return .None
+    }
+    defer { X11.unref(active) }
+    let id = X11.xid(active)
+    if id != watch.window {
+        reset_panels(mut watch)
+        watch.window = id
+        watch.game = game_window(X11.display(), active)
+    }
+    if !watch.game { return .None }
+    if watch.codes.is_empty() { watch.codes = panel_codes() }
+    let bits = KeyBits {}
+    if X11.keymap(X11.xdisplay(X11.display()), mut bits) == 0 {
+        reset_panels(mut watch)
+        return .None
+    }
+    panel_step(mut watch, bits, Gtk.now())
+}
+
+test "one delayed scan per panel press, even when held or released early" {
+    assert std.mem.size_of<KeyBits>() == 32
+    let watch = PanelWatch { codes: [1, 65, 129, 193, 194, 195, 196] }
+    let idle = KeyBits {}
+    let c = KeyBits { a: 2 }
+    assert panel_step(mut watch, c, 1) is .None
+    assert panel_step(mut watch, idle, 2) is .None
+    assert panel_step(mut watch, c, 3) is .None
+    assert panel_step(mut watch, c, 350002) is .None
+    assert panel_step(mut watch, c, 350003) is .Some(.Character)
+    assert panel_step(mut watch, c, 990000) is .None
+    assert panel_step(mut watch, idle, 990001) is .None
+    assert panel_step(mut watch, KeyBits { c: 2 }, 990002) is .None
+    assert panel_step(mut watch, idle, 1340002) is .Some(.Passives)
+    assert panel_step(mut watch, idle, 1800000) is .None
+}
+
+test "panel scans ignore shortcuts, chat, changes of focus and stale presses" {
+    let watch = PanelWatch { codes: [1, 65, 129, 193, 194, 195, 196] }
+    let idle = KeyBits {}
+    let g = KeyBits { b: 2 }
+    assert panel_step(mut watch, idle, 1) is .None
+    assert panel_step(mut watch, KeyBits { b: 2, d: 16 }, 2) is .None
+    assert panel_step(mut watch, g, 3) is .None
+    assert panel_step(mut watch, idle, 400000) is .None
+    assert panel_step(mut watch, KeyBits { d: 2 }, 400001) is .None
+    assert panel_step(mut watch, g, 400002) is .None
+    assert panel_step(mut watch, idle, 800000) is .None
+    assert panel_step(mut watch, KeyBits { d: 8 }, 800001) is .None
+    assert panel_step(mut watch, g, 800002) is .None
+    reset_panels(mut watch)
+    assert panel_step(mut watch, idle, 1200000) is .None
+    assert panel_step(mut watch, g, 1200001) is .None
+    assert panel_step(mut watch, idle, 2000000) is .None
+    assert panel_step(mut watch, g, 2000001) is .None
+    assert panel_step(mut watch, idle, 2400000) is .Some(.Skills)
+}

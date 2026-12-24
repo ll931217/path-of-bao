@@ -26,6 +26,7 @@ pub extern service X11 {
     fn ungrab(connection: u64, code: u8, root: u32, mods: u16) -> u32 = "xcb_ungrab_key_checked"
     fn check(connection: u64, sequence: u32) -> u64 = "xcb_request_check"
     fn keycode(display: u64, symbol: u64) -> u8 = "XKeysymToKeycode"
+    fn keymap(display: u64, mut bits: KeyBits) -> i32 = "XQueryKeymap"
     fn root(display: u64) -> u64 = "XDefaultRootWindow"
     fn display() -> u64 = "gdk_display_get_default"
     fn xdisplay(display: u64) -> u64 = "gdk_x11_display_get_xdisplay"
@@ -67,6 +68,7 @@ pub struct Hotkeys {
     priv connection: u64 = 0
     priv root: u32 = 0
     priv codes: Vec<u8> = []
+    priv panels: PanelWatch = PanelWatch {}
     priv scan_code: u8 = 0
     priv released: u8 = 0
     priv release_time: u32 = 0

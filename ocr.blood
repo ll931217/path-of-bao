@@ -1,8 +1,7 @@
 namespace bao
 
 priv extern service Ocr {
-    fn width(window: u64) -> i32 = "gdk_window_get_width"
-    fn height(window: u64) -> i32 = "gdk_window_get_height"
+    fn geometry(window: u64, x: u64, y: u64, mut width: i32, mut height: i32) = "gdk_window_get_geometry"
     fn capture(window: u64, x: i32, y: i32, width: i32, height: i32) -> u64 = "gdk_pixbuf_get_from_window"
     fn w(buf: u64) -> i32 = "gdk_pixbuf_get_width"
     fn h(buf: u64) -> i32 = "gdk_pixbuf_get_height"
@@ -23,14 +22,19 @@ priv extern service Ocr {
 }
 
 // A single read of the focused game, never the root window or the second monitor.
-priv fn capture_game() -> u64 needs { X11, Ocr } {
+priv fn capture_game(expected: u64) -> u64 needs { X11, Ocr } {
     let window = X11.active(X11.screen())
     if window == 0 { return 0 }
     defer { X11.unref(window) }
     let display = X11.display()
+    if expected != 0 && X11.xid(window) != expected { return 0 }
     if !game_window(display, window) { return 0 }
-    let width = Ocr.width(window)
-    let height = Ocr.height(window)
+    // Wine can resize the client or reuse an XID. Ask X11 for the current bounds.
+    let width: i32 = 0
+    let height: i32 = 0
+    X11.trap(display)
+    Ocr.geometry(window, 0, 0, mut width, mut height)
+    if X11.untrap(display) != 0 { return 0 }
     if width < 640 || width > 8192 || height < 400 || height > 4320 { return 0 }
     X11.trap(display)
     let frame = Ocr.capture(window, 0, 0, width, height)
@@ -87,19 +91,23 @@ priv fn recognize_region(api: u64, frame: u64, area: Region, mode: i32)
 
 priv struct Reading { name: str = "", rows: Vec<Row> = [], error: str = "" }
 
-priv fn read_panel(frame: u64, saved: Saved) -> Reading needs { X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env } {
+priv fn read_panel(frame: u64, saved: Saved, target: ScanTarget) -> Reading needs { X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env } {
     let api = Ocr.create()
     if api == 0 { return Reading { error: "Cannot start Tesseract." } }
     defer { Ocr.delete(api) }
     if Ocr.init(api, 0, c"eng") != 0 { return Reading { error: "Install tesseract-data-eng to scan." } }
     let _ = Ocr.option(api, c"debug_file", c"/dev/null")
-    let strip = recognize_region(api, frame, Region { x: 360, y: 188, w: 510, h: 32, threshold: 112 }, 7)
-    let who = scan_profile(saved, strip)
-    if !who.is_empty() { return Reading { name: who } }
+    if target != .Skills {
+        let strip = recognize_region(api, frame, Region { x: 360, y: 188, w: 510, h: 32, threshold: 112 }, 7)
+        let who = scan_profile(saved, strip)
+        if !who.is_empty() || target == .Character { return Reading { name: who } }
+    }
     let catalog = std.json.decode<Map<str, Row>>(read_private(true, GEM_FILE)) ?? Map.new()
     if catalog.is_empty() { return Reading { error: "Run path-of-bao --fetch-gems to scan skills." } }
     let skills = recognize_region(api, frame, Region { x: 258, y: 164, w: 380, h: 1430, threshold: 85 }, 11)
-    let tooltip = recognize_region(api, frame, Region { x: 650, y: 28, w: 1700, h: 1550, threshold: 134 }, 11)
+    let tooltip = if target == .Manual {
+        recognize_region(api, frame, Region { x: 650, y: 28, w: 1700, h: 1550, threshold: 134 }, 11)
+    } else { "" }
     let rows = scan_rows(catalog, skills, tooltip)
     if rows.is_empty() { return Reading { error: "No match. Show the tree start, Character or Skills." } }
     Reading { rows: move rows }
