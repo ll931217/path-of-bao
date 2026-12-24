@@ -53,13 +53,23 @@ button.suggested-action label, .bao-dialog button.primary label { color: @canvas
 button.primary:hover, button.suggested-action:hover { background: #fa3953; }
 button.primary:active, button.suggested-action:active { background: #c91833; }
 button:disabled, button.primary:disabled { opacity: 0.42; }
-.bao .segments button {
-  min-height: 28px; padding: 0; border: none; border-radius: 0;
-  background: transparent; box-shadow: none;
+.bao button.section {
+  min-height: 26px; padding: 0 3px; background: transparent; border: 0;
+  border-bottom: 3px solid transparent; border-radius: 0;
 }
-.bao .segments button label { color: @muted; transition: color 150ms ease-out; letter-spacing: 0.8px; }
-.bao .segments button:hover label, .bao .segments button:checked label { color: @ink; }
-.bao .segments .plate { background: @accent; }
+.bao button.section label { letter-spacing: 1.1px; font-size: 16px; }
+.bao button.section:checked { border-color: @accent; }
+.bao button.section:hover { border-color: @muted; }
+.bao button.dot {
+  min-height: 0; min-width: 0; padding: 0; background: transparent;
+  border-radius: 50%; border: 1px solid transparent; transition: none;
+}
+.bao button.dot:hover, .bao button.dot:focus { border-color: white; outline: none; }
+.bao .tree { background: #101010; border: 1px solid @edge; }
+.bao .cue { color: #ff4961; font: bold 14px "OpenMono", monospace; letter-spacing: 0.6px; }
+.bao .node-name { font: bold 18px "OpenMono", monospace; }
+.bao .caption { font: bold 13px "OpenMono", monospace; color: @ink; background-color: rgba(16,16,16,0.92); }
+.bao .map-key { font-size: 13px; color: @muted; }
 .bao combobox, .bao combobox box { background: transparent; border: 0; padding: 0; }
 .bao combobox button { background: @canvas; padding: 4px 10px; }
 .bao combobox button:hover { background: @surface; }

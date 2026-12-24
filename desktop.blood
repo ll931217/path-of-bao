@@ -80,6 +80,7 @@ priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk } 
     }
     for i in 0..ui.panes.len() {
         let p = ui.panes[i]
+        if p.tree.canvas != 0 && tree_input(p.tree, mut s, i) { return true }
         let active = Gtk.active(p.header) != 0
         if i == s.section && !active { Gtk.set_active(p.header, 1) }
         if i != s.section && active {
@@ -161,6 +162,12 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
         let direction: f64 = if key == "Home" { -0.85 } else { 0.85 }
         Gtk.scroll_to(adj, Gtk.value(adj) + direction * Gtk.page(adj))
         return
+    }
+    for i in 0..ui.panes.len() {
+        if ui.panes[i].tree.canvas != 0 {
+            let stage = ui.panes[i].stage
+            paint_tree(mut ui.panes[i].tree, s, i, stage)
+        }
     }
     let before = (s.section, s.stage)
     if select_row(ui, mut s, key) {
