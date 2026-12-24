@@ -46,9 +46,17 @@ priv fn weapon_prefix(c: std.json.Cursor) -> str fails { std.json.Bad } {
     "Weapon set $tag · "
 }
 
+priv fn native_class(root: std.json.Cursor) -> str fails { std.json.Bad } {
+    let role = root.str_or("ascendancy", "")?
+    let end = role.len()
+    while end > 0 && role.byte(end - 1) >= '0' && role.byte(end - 1) <= '9' { end -= 1 }
+    role[0..end].clone()
+}
+
 priv fn native_section(root: std.json.Cursor, key: str, title: str, stage: str, names: Map<str, str>)
     -> Section fails { std.json.Bad, InvalidGuide } {
     let section = Section { title: title.clone() }
+    let base = native_class(root)?
     let .Some(entries) = root.get_field(key)? else { return section }
     let rows: Vec<Row> = []
     while entries.next_elem()? is .Some(entry) {
@@ -63,7 +71,7 @@ priv fn native_section(root: std.json.Cursor, key: str, title: str, stage: str, 
         } else {
             let prefix = weapon_prefix(entry)?
             if prefix.contains("\0") { fail InvalidGuide {} }
-            rows.push(Row { title: names.get(id) ?? "Passive", detail: combine("$prefix$id$level", "\n", note) })
+            rows.push(Row { node: id.clone(), title: passive_name(id, names, base), detail: combine("$prefix$id$level", "\n", note) })
         }
     }
     append_stage(mut section, Stage { title: stage.clone(), rows: move rows })?
@@ -75,7 +83,7 @@ priv fn native_guide(text: str, names: Map<str, str>) -> Guide fails { std.json.
     let .Some(root) = doc.next_doc()? else { fail InvalidGuide {} }
     let name = field_text(root, "name")?.trim()
     if name.is_empty() { fail InvalidGuide {} }
-    let guide = Guide { title: move name }
+    let guide = Guide { title: move name, base: native_class(root)? }
     add_section(mut guide, native_section(root, "skills", "Skills", "Skill gems", names)?)
     add_section(mut guide, native_section(root, "inventory_slots", "Gear", "Equipment", names)?)
     add_section(mut guide, native_section(root, "passives", "Passives", "Passive tree", names)?)

@@ -154,18 +154,20 @@ priv fn node_ids(mut result: Map<str, str>, text: str, weapon: str) fails { Inva
     }
 }
 
-priv fn passive_name(node: str, names: Map<str, str>, known: bool) -> str {
-    if !known { return "Passive" }
-    names.get(node) ?? "Passive"
+priv fn passive_name(node: str, names: Map<str, str>, base: str) -> str {
+    if node.is_empty() { return "Passive" }
+    names.get("$node/$base") ?? names.get(node) ?? "Passive"
 }
 
-priv fn add_tree(mut trees: Section, nodes: Vec<Element>, id: u64, names: Map<str, str>) fails { InvalidGuide } {
+priv fn add_tree(mut trees: Section, nodes: Vec<Element>, id: u64, names: Map<str, str>, base: str) fails { InvalidGuide } {
     let previous = Map.new<str, str>()
     for child in nodes[id].children {
         let spec = nodes[child]
         if spec.tag != "Spec" { continue }
         let version = spec.attrs.get("treeVersion") ?? "1_0"
-        let known = nodes[0].tag == "PathOfBuilding2" && (version == "1_0" || version == "1.0")
+        let old = version == "0_4" || version == "0.4"
+        let known = nodes[0].tag == "PathOfBuilding2" && (old || version == "1_0" || version == "1.0")
+        let prefix = if old { "0_4/" } else { "" }
         let current = Map.new<str, str>()
         node_ids(mut current, spec.attr("nodes"), "")?
         for sub in spec.children {
@@ -185,12 +187,14 @@ priv fn add_tree(mut trees: Section, nodes: Vec<Element>, id: u64, names: Map<st
                 if weapon == old { "Keep" } else { "Reassign" }
             } else { "Allocate" }
             let action = combine(status, " · ", weapon)
-            let row = Row { title: passive_name(node, names, known), detail: "$action · #$node" }
+            let key = if known { "$prefix$node" } else { "" }
+            let row = Row { title: passive_name(key, names, base), node: move key, detail: "$action · #$node" }
             if status == "Keep" { keeps.push(move row) } else { stage.rows.push(move row) }
         }
         for node in previous.keys_view() {
             if !current.contains(node) {
-                stage.rows.push(Row { title: passive_name(node, names, known), detail: "Refund · #$node" })
+                let key = if known { "$prefix$node" } else { "" }
+                stage.rows.push(Row { title: passive_name(key, names, base), node: move key, detail: "Refund · #$node" })
             }
         }
         for row in keeps { stage.rows.push(row.clone()) }
@@ -256,13 +260,16 @@ priv fn pob_guide(text: str, names: Map<str, str>) -> Guide fails { InvalidGuide
     let trees = Section { title: "Passives" }
     let notes = Section { title: "Notes" }
     let guide = Guide {}
+    for child in nodes[0].children {
+        if nodes[child].tag == "Build" { guide.base = nodes[child].attr("className"); break }
+    }
     let budget: u64 = 8_388_608
     for id in nodes[0].children {
         match nodes[id].tag {
             "Build" => guide.title = build_title(nodes[id]),
             "Skills" => add_skills(mut skills, nodes, id)?,
             "Items" => add_gear(mut gear, nodes, id, mut budget)?,
-            "Tree" => add_tree(mut trees, nodes, id, names)?,
+            "Tree" => add_tree(mut trees, nodes, id, names, guide.base)?,
             "Notes" => add_notes(mut notes, nodes[id].body)?,
             _ => {},
         }

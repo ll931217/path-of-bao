@@ -62,35 +62,38 @@ priv const CACHE_FILE: str = "poe2-1.0.json"
 priv const TREE_REV: str = "b949cfcb0de85effa68285cc86835b081a545258"
 priv const TREE_HASH: str = "82e948820506c1334fe60ff70646efa47469d547ce5086428bcad1ade91d2e6f"
 
-@derive(std.Json)
-priv struct TreeNode { name: str, stringId: str }
-
-@derive(std.Json)
-priv struct TreeData { nodes: Map<str, TreeNode> }
+priv const GRAPH_FILE: str = "poe2-graph.json"
+priv const OLD_TREE_HASH: str = "2014daff8687332972374efefb3f235e267b2beee6355d2af12ea5428af894d8"
 
 priv fn cache_tree(data: str) -> bool needs { std.sys.Fs, std.sys.Env } {
-    let tree = std.json.decode<TreeData>(data) ?? return false
-    let names: Map<str, str> = Map.new()
-    tree.nodes.for_each { id, node =>
-        if !node.name.is_empty() {
-            names.insert(id.clone(), node.name.clone())
-            if !node.stringId.is_empty() { names.insert(node.stringId.clone(), node.name.clone()) }
-        }
-    }
-    if names.is_empty() { return false }
-    save_private(true, CACHE_FILE, std.json.encode(names))
+    cache_trees(data, "")
+}
+
+priv fn cache_trees(current: str, old: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let index = TreeIndex {}
+    if !(index_tree(mut index, current, "") ?? false) { return false }
+    if !old.is_empty() && !(index_tree(mut index, old, "0_4/") ?? false) { return false }
+    save_private(true, GRAPH_FILE, std.json.encode(index.graph)) &&
+        save_private(true, CACHE_FILE, std.json.encode(index.names))
 }
 
 priv fn tree_names() -> Map<str, str> needs { std.sys.Fs, std.sys.Env } {
     std.json.decode<Map<str, str>>(read_private(true, CACHE_FILE)) ?? Map.new()
 }
 
-priv fn fetch_tree() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
-    let url = "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/$TREE_REV/src/TreeData/1_0/tree.json"
+priv fn download_tree(version: str, hash: str) -> str needs { std.sys.Process } {
+    let url = "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/$TREE_REV/src/TreeData/$version/tree.json"
     let cmd = std.sys.command("curl")
     cmd.args = ["-q", "--fail", "--silent", "--max-time", "20", "--max-filesize", "4000000", url]
-    let result = std.sys.run_bytes(cmd, 4_000_000) ?? return false
-    if result.status != (std.sys.Exit.Code { code: 0 }) || result.truncated { return false }
-    if std.enc.hex_32(std.crypto.sha256(result.stdout)) != TREE_HASH { return false }
-    cache_tree(std.text.from_utf8(result.stdout) ?? return false)
+    let result = std.sys.run_bytes(cmd, 4_000_000) ?? return ""
+    if result.status != (std.sys.Exit.Code { code: 0 }) || result.truncated { return "" }
+    if std.enc.hex_32(std.crypto.sha256(result.stdout)) != hash { return "" }
+    std.text.from_utf8(result.stdout) ?? ""
+}
+
+priv fn fetch_tree() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let current = download_tree("1_0", TREE_HASH)
+    if current.is_empty() { return false }
+    let old = download_tree("0_4", OLD_TREE_HASH)
+    !old.is_empty() && cache_trees(current, old)
 }

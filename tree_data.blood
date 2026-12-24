@@ -1,0 +1,185 @@
+namespace bao
+
+@derive(std.Json)
+pub struct TreePoint {
+    pub id: str = "",
+    pub name: str = "",
+    pub x: f64 = 0.0,
+    pub y: f64 = 0.0,
+    pub links: Vec<str> = [],
+    pub notable: bool = false,
+    pub keystone: bool = false,
+    pub start: bool = false,
+    pub ascendancy: bool = false,
+    pub classes: Vec<str> = [],
+}
+
+@derive(std.Json, Copy)
+priv struct TreeGroup { x: f64, y: f64 }
+
+@derive(std.Json)
+priv struct TreeOrbits {
+    orbitAnglesByOrbit: Vec<Vec<f64>> = [],
+    orbitRadii: Vec<f64> = [],
+}
+
+@derive(std.Json, Copy)
+priv struct TreeConnection { id: u64 }
+
+@derive(std.Json)
+priv struct TreeNode {
+    name: str,
+    stringId: str = "",
+    group: u64 = 0,
+    orbit: u64 = 0,
+    orbitIndex: u64 = 0,
+    connections: Vec<TreeConnection> = [],
+    isNotable: bool = false,
+    isKeystone: bool = false,
+    isAscendancyStart: bool = false,
+    ascendancyName: str = "",
+    classesStart: Vec<str> = [],
+}
+
+@derive(std.Json)
+priv struct TreeGraph {
+    points: Map<str, TreePoint> = Map.new(),
+    aliases: Map<str, str> = Map.new(),
+}
+
+priv struct TreeIndex {
+    graph: TreeGraph = TreeGraph {},
+    names: Map<str, str> = Map.new(),
+}
+
+priv fn connect(mut edges: Map<str, Vec<str>>, from: str, to: str) {
+    let adjacent = edges.get(from) ?? []
+    if !adjacent.contains(to) {
+        adjacent.push(to.clone())
+        edges.insert(from.clone(), move adjacent)
+    }
+}
+
+priv fn class_names(mut index: TreeIndex, cursor: std.json.Cursor, key: str, alias: str, prefix: str) fails { std.json.Bad, std.Malformed } {
+    let .Some(options) = cursor.get_field("options")? else { return }
+    if !(options.kind()? is .Object) { return }
+    while options.next_field()? is .Some(option) {
+        if !(option.value.kind()? is .Object) { continue }
+        let .Some(name) = option.value.opt_str("name")? else { continue }
+        let base = std.text.from_utf8_slice(option.key_raw)?
+        index.names.insert("$key/$base", name.clone())
+        if !alias.is_empty() { index.names.insert("$alias/$base", name.clone()) }
+        if option.value.opt_u64("id")? is .Some(id) {
+            index.graph.aliases.insert("$prefix$id", key.clone())
+            index.names.insert("$prefix$id", name.clone())
+        }
+    }
+}
+
+// The pinned PoB2 JSON uses one-based groups and zero-based orbit tables.
+// Only fetch-time code touches the upstream graph or does trigonometry.
+priv fn index_tree(mut index: TreeIndex, text: str, prefix: str) -> bool fails { std.json.Bad, std.Malformed } {
+    let doc = std.json.Cursor.new(text)
+    let .Some(root) = doc.next_doc()? else { return false }
+    let groups: Vec<Option<TreeGroup>> = []
+    if root.get_field("groups")? is .Some(list) { groups = list.decode()? }
+    let orbits = TreeOrbits {}
+    if root.get_field("constants")? is .Some(constants) { orbits = constants.decode()? }
+    let nodes = root.field("nodes")?
+    let edges = Map.new<str, Vec<str>>()
+    while nodes.next_field()? is .Some(field) {
+        let key = "$prefix${std.text.from_utf8_slice(field.key_raw)?}"
+        let node: TreeNode = field.value.decode()?
+        if node.name.is_empty() { continue }
+        index.names.insert(key.clone(), node.name.clone())
+        if !node.stringId.is_empty() {
+            index.names.insert(node.stringId.clone(), node.name.clone())
+            index.graph.aliases.insert(node.stringId.clone(), key.clone())
+        }
+        class_names(mut index, field.value, key, node.stringId, prefix)?
+        if node.group == 0 || node.group > groups.len() { continue }
+        let .Some(group) = groups[node.group - 1] else { continue }
+        if node.orbit >= orbits.orbitRadii.len() || node.orbit >= orbits.orbitAnglesByOrbit.len() { continue }
+        let angles = orbits.orbitAnglesByOrbit[node.orbit]
+        if node.orbitIndex >= angles.len() { continue }
+        let angle = angles[node.orbitIndex]
+        let radius = orbits.orbitRadii[node.orbit]
+        let point = TreePoint {
+            id: key.clone(), name: node.name.clone(),
+            x: group.x + std.f64.sin(angle) * radius,
+            y: group.y - std.f64.cos(angle) * radius,
+            notable: node.isNotable, keystone: node.isKeystone,
+            start: node.isAscendancyStart || !node.classesStart.is_empty(),
+            ascendancy: !node.ascendancyName.is_empty() || node.isAscendancyStart,
+            classes: node.classesStart.clone(),
+        }
+        index.graph.points.insert(key.clone(), move point)
+        for link in node.connections {
+            let target = "$prefix${link.id}"
+            connect(mut edges, key, target)
+            connect(mut edges, target, key)
+        }
+    }
+    for id in edges.keys_view() {
+        let point = index.graph.points.get(id) ?? continue
+        let adjacent = edges.get(id) ?? continue
+        for other in adjacent {
+            if index.graph.points.contains(other) { point.links.push(other.clone()) }
+        }
+        index.graph.points.insert(id.clone(), move point)
+    }
+    doc.at_end() && !index.names.is_empty()
+}
+
+priv fn expand_tree(mut graph: TreeGraph) {
+    graph.aliases.for_each { alias, id =>
+        if graph.points.lookup(id) is .Some(point) { graph.points.insert(alias.clone(), point.clone()) }
+    }
+}
+
+priv fn read_tree() -> Map<str, TreePoint> needs { std.sys.Fs, std.sys.Env } {
+    let graph = std.json.decode<TreeGraph>(read_private(true, GRAPH_FILE)) ?? return Map.new()
+    expand_tree(mut graph)
+    move graph.points
+}
+
+test "passive cache round-trips real orbit positions, aliases, class variants and bidirectional links" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("bao-tree")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let env = std.sys.EnvMap.from([("HOME", tmp.path().clone())])?
+        provide { std.sys.Env.Fixed(move env) } {
+            let current = """
+                {"groups":[null,{"x":20,"y":40}],
+                 "constants":{"orbitRadii":[0,5],"orbitAnglesByOrbit":[[0],[0,1.5707963267949]]},
+                 "nodes":{
+                   "12":{"name":"Start","group":2,"classesStart":["Druid"],"connections":[{"id":13}]},
+                   "13":{"name":"Attack","stringId":"attack","group":2,"orbit":1,"orbitIndex":1,
+                         "isNotable":true,"connections":[{"id":12},{"id":999}],
+                         "options":{"Druid":{"id":23,"name":"Spell"}}}}}
+                """
+            let old = """
+                {"groups":[{"x":1,"y":2}],"constants":{"orbitRadii":[0],"orbitAnglesByOrbit":[[0]]},
+                 "nodes":{"13":{"name":"Legacy","group":1,"isKeystone":true}}}
+                """
+            assert cache_trees(current, old)
+            let graph = read_tree()
+            let point = graph.get("attack")?
+            assert point.id == "13" && point.notable
+            assert point.x > 24.99 && point.x < 25.01 && point.y > 39.99 && point.y < 40.01
+            assert point.links.len() == 1 && point.links[0] == "12"
+            assert graph.get("12")?.start && graph.get("12")?.links[0] == "13"
+            assert graph.get("23")?.id == "13"
+            assert graph.get("0_4/13")?.keystone
+            let names = tree_names()
+            let native = native_guide(r#"{"name":"Test","ascendancy":"Druid2","passives":["attack"]}"#, names)?
+            assert native.base == "Druid"
+            let row = native.sections[0].stages[0].rows[0]
+            assert row.title == "Spell" && row.node == "attack"
+            let guide = pob_guide(r#"<PathOfBuilding2><Build className="Druid"/><Tree><Spec treeVersion="0_4" nodes="13"/></Tree></PathOfBuilding2>"#, names)?
+            let passive = guide.sections[0].stages[0].rows[0]
+            assert guide.base == "Druid" && passive.node == "0_4/13"
+            assert passive.title == "Legacy" && passive.detail == "Allocate · #13"
+        }
+    }
+}
