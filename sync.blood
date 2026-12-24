@@ -4,6 +4,7 @@ priv fn show_prompt(ui: Manager) needs { Gtk, std.mem.Arena } {
     let who = ui.picker.names[ui.picker.pending.to_u64()]
     let total = ui.picker.names.len() - 1
     Gtk.hide(ui.hud.progress)
+    Gtk.hide(ui.hud.map)
     Gtk.text(ui.hud.section, c"LOGIN")
     Gtk.text(ui.hud.counter, ctext("${ui.picker.pending} / $total"))
     Gtk.text(ui.hud.stage, c"Which character are you playing?")

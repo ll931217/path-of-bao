@@ -2,7 +2,7 @@ namespace bao
 
 priv struct Panel {
     window: u64, section: u64, stage: u64, title: u64, detail: u64, scroll: u64, upcoming: u64,
-    content: u64, progress: u64, counter: u64
+    content: u64, progress: u64, counter: u64, map: u64, image: u64 = 0
 }
 
 priv struct Manager {
@@ -101,10 +101,13 @@ priv fn panel() -> Panel needs { Gtk, std.mem.Arena } {
     Gtk.add(content, scroll)
     let detail = label(scroll, "", "detail", true)
     Gtk.width(detail, 32)
+    let map = Gtk.box_new(1, 0)
+    Gtk.explicit_show(map, 1)
+    Gtk.add(body, map)
     let upcoming = label(body, "", "upcoming", false)
     Gtk.add(body, Gtk.separator(0))
     legend(body, true)
-    Panel { window: win, section, stage, title, detail, scroll, upcoming, content, progress, counter }
+    Panel { window: win, section, stage, title, detail, scroll, upcoming, content, progress, counter, map }
 }
 
 priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
@@ -178,17 +181,63 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Manager { window, picker, hud: panel(), paste, open, folder, install, toggle, title, board, count, progress, game, status, guide, empty }
 }
 
-priv fn render_panel(p: Panel, s: Session, stage: Stage) needs { Gtk, std.mem.Arena } {
+priv fn passive_hint(s: Session, row: Row, path: Route) -> str {
+    let .Some(point) = s.tree.lookup(row.node) else { return row.detail.clone() }
+    let hint = row.detail.clone()
+    if path.next != s.row.to_i32() && path.ascend != s.row.to_i32() { return hint }
+    for id in point.links {
+        if !path.lit.contains(id) { continue }
+        let .Some(from) = s.tree.lookup(id) else { continue }
+        if from.ascendancy != point.ascendancy { continue }
+        let dx = point.x - from.x
+        let dy = point.y - from.y
+        let horizontal = if dx < 0.0 { "left" } else { "right" }
+        let vertical = if dy < 0.0 { "up" } else { "down" }
+        let direction = if std.f64.abs(dx) * 2.4 < std.f64.abs(dy) { vertical.clone() }
+            else if std.f64.abs(dy) * 2.4 < std.f64.abs(dx) { horizontal.clone() }
+            else { "$vertical-$horizontal" }
+        let origin = if from.start { if point.ascendancy { "Ascendancy start" } else { "${s.guide.base} start" } }
+            else if path.plan.lookup(id) is .Some(index) { s.guide.sections[s.section].stages[s.stage].rows[index].title.clone() }
+            else { from.name.clone() }
+        let step = "Go $direction from $origin"
+        if hint == row.node || hint.starts_with("Allocate · #") || hint.starts_with("Keep · #") { return step }
+        return "$step\n$hint"
+    }
+    hint
+}
+
+priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checked: u64) needs { Gtk, std.mem.Arena } {
     let mark = if done(s, s.row) { "✓  " } else { "" }
     let row = stage.rows[s.row]
     let after = s.row + 1
     let upcoming = if after < stage.rows.len() { "NEXT   →   ${stage.rows[after].title}" } else { "End of stage" }
+    if p.image != 0 { Gtk.destroy(p.image); p.image = 0 }
+    Gtk.hide(p.map)
+    let counter = "$after / ${stage.rows.len()}"
+    if s.record.section == "Passives" {
+        mark = if path.checked[s.row] { "✓  " } else { "" }
+        counter = "$checked / ${stage.rows.len()}"
+        upcoming = if path.next == s.row.to_i32() { "NEXT POINT   ·   Ctrl+Alt+Enter" }
+            else if path.ascend == s.row.to_i32() { "ASCENDANCY POINT" }
+            else if path.next >= 0 { "NEXT   →   ${stage.rows[path.next.to_u64()].title}" }
+            else if !path.checked.contains(false) { "Stage complete" } else { "Review remaining nodes in List" }
+        if s.tree.lookup(row.node) is .Some(point) {
+            let mini = TreeView { width: 330, height: 154, path: path.clone(), focus: s.row }
+            let dots = Map.new<str, Dot>()
+            p.image = tree_picture(mini, s, row.node, point.ascendancy, mut dots)
+            if p.image != 0 {
+                Gtk.add(p.map, p.image)
+                Gtk.show(p.image)
+                Gtk.show_one(p.map)
+            }
+        }
+    }
     if s.record.section == EQUIPPED { Gtk.hide(p.progress) } else { Gtk.show(p.progress) }
     Gtk.text(p.section, ctext(std.text.ascii_upper_str(s.record.section)))
-    Gtk.text(p.counter, ctext("$after / ${stage.rows.len()}"))
+    Gtk.text(p.counter, ctext(counter))
     Gtk.text(p.stage, ctext("${stage.title}  /  ${hud_identity(s)}"))
     Gtk.text(p.title, ctext("$mark${row.title}"))
-    Gtk.text(p.detail, ctext(row.detail))
+    Gtk.text(p.detail, ctext(if s.record.section == "Passives" { passive_hint(s, row, path) } else { row.detail.clone() }))
     Gtk.show(p.detail)
     let minimum: i32 = 0
     let natural: i32 = 0
@@ -215,7 +264,7 @@ priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
         Gtk.text(ui.count, ctext("${std.text.ascii_upper_str(s.record.section)}   $checked / $total"))
         animate_progress(mut ui.animation, checked.to_f64() / total.to_f64())
     }
-    render_panel(ui.hud, s, s.guide.sections[s.section].stages[s.stage])
+    render_panel(mut ui.hud, s, s.guide.sections[s.section].stages[s.stage], ui.panes[s.section].tree.path, checked)
     if Gtk.visible(ui.hud.window) != 0 { reveal_hud(mut ui.animation) }
 }
 

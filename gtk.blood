@@ -19,6 +19,8 @@ priv extern service Gtk {
     fn accept(window: u64, focus: i32) = "gtk_window_set_accept_focus"
     fn above(window: u64, keep: i32) = "gtk_window_set_keep_above"
     fn visible(window: u64) -> i32 = "gtk_widget_get_visible"
+    fn explicit_show(widget: u64, manual: i32) = "gtk_widget_set_no_show_all"
+    fn show_one(widget: u64) = "gtk_widget_show"
     fn show(widget: u64) = "gtk_widget_show_all"
     fn destroy(widget: u64) = "gtk_widget_destroy"
     fn focus(widget: u64) = "gtk_widget_grab_focus"

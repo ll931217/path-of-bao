@@ -196,7 +196,8 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
         if ui.picker.pending > 0 { update_view(mut ui, s) }
         s.saved.follow = follow
         if !follow { ui.picker.needs_identity = false }
-        if follow_stage(mut s) {
+        if !s.guide.sections.is_empty() {
+            let _ = follow_stage(mut s)
             rebuild(mut ui, s)
             update_view(mut ui, s)
         }
@@ -224,7 +225,8 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     } else {
         refresh_picker(mut ui.picker, s)
         if name == s.saved.character && !s.guide.sections.is_empty() {
-            if follow_stage(mut s) { rebuild(mut ui, s) }
+            let _ = follow_stage(mut s)
+            rebuild(mut ui, s)
             update_view(mut ui, s)
         }
         save_progress(ui, mut s)

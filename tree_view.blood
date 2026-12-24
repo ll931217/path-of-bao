@@ -141,23 +141,12 @@ priv fn diagram(svg: str) -> u64 needs { Gtk } {
     Gtk.picture(image)
 }
 
-priv fn paint_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gtk, std.mem.Arena } {
-    if (Gtk.active(t.show_list) != 0) != (Gtk.visible(t.scroll) != 0) { tree_mode(t) }
-    if Gtk.visible(t.canvas) == 0 { return }
-    let w = Gtk.allocated_w(t.canvas)
-    let h = Gtk.allocated_h(t.canvas)
-    let full = Gtk.active(t.zoom) != 0
-    if w < 100 || h < 100 || (w == t.width && h == t.height && full == t.overview) { return }
-    t.width = w
-    t.height = h
-    t.overview = full
-    Gtk.button_text(t.zoom, if full { c"CLOSE UP" } else { c"OVERVIEW" })
-    let rows = s.guide.sections[i].stages[stage].rows
-    let id = rows[t.focus].node
-    let asc = if s.tree.lookup(id) is .Some(node) { node.ascendancy } else { false }
+priv fn tree_picture(t: TreeView, s: Session, id: str, asc: bool, mut dots: Map<str, Dot>) -> u64 needs { Gtk } {
+    let w = t.width
+    let h = t.height
+    let full = t.overview
     let cam = camera(t, s.tree, id, asc)
     let old = id.starts_with("0_4/")
-    let dots = Map.new<str, Dot>()
     for key in s.tree.keys_view() {
         if key.starts_with("0_4/") != old { continue }
         let .Some(point) = s.tree.lookup(key) else { continue }
@@ -207,7 +196,25 @@ priv fn paint_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gtk,
     svg.push(nodes)
     svg.push(halo)
     svg.push("</svg>")
-    let image = diagram(svg)
+    diagram(svg)
+}
+
+priv fn paint_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gtk, std.mem.Arena } {
+    if (Gtk.active(t.show_list) != 0) != (Gtk.visible(t.scroll) != 0) { tree_mode(t) }
+    if Gtk.visible(t.canvas) == 0 { return }
+    let w = Gtk.allocated_w(t.canvas)
+    let h = Gtk.allocated_h(t.canvas)
+    let full = Gtk.active(t.zoom) != 0
+    if w < 100 || h < 100 || (w == t.width && h == t.height && full == t.overview) { return }
+    t.width = w
+    t.height = h
+    t.overview = full
+    Gtk.button_text(t.zoom, if full { c"CLOSE UP" } else { c"OVERVIEW" })
+    let rows = s.guide.sections[i].stages[stage].rows
+    let id = rows[t.focus].node
+    let asc = if s.tree.lookup(id) is .Some(node) { node.ascendancy } else { false }
+    let dots = Map.new<str, Dot>()
+    let image = tree_picture(t, s, id, asc, mut dots)
     if image == 0 {
         Gtk.text(t.tip, c"SVG support unavailable. Install librsvg to view the tree.")
         Gtk.set_active(t.show_list, 1)
