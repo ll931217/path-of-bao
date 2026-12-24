@@ -86,13 +86,17 @@ priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk } 
 priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
     needs { Gtk, X11, std.Unsafe, std.mem.Arena, std.sys.Fs, std.sys.Env } {
     if clicked(ui.paste) {
-        if import_guide(mut ui, mut s, clipboard_text(), names) { save_progress(ui, mut s) }
+        // GTK may process a close event while waiting on another clipboard owner.
+        let text = clipboard_text()
+        if Gtk.visible(ui.window) != 0 && import_guide(mut ui, mut s, text, names) {
+            save_progress(ui, mut s)
+        }
         return
     }
     for (button, mode) in [(ui.open, "open"), (ui.folder, "folder"), (ui.install, "install")] {
         if !clicked(button) { continue }
         let path = choose_path(ui.window, mode, s.saved.game)
-        if path.is_empty() { return }
+        if Gtk.visible(ui.window) == 0 || path.is_empty() { return }
         match mode {
             "open" => open_file(mut ui, mut s, path, names),
             "folder" => {

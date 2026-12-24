@@ -52,7 +52,7 @@ priv fn select_section(mut s: Session, index: u64) {
 
 priv fn activate(mut s: Session, move guide: Guide, source: str) {
     s.guide = move guide
-    s.saved.source = source.trim()
+    s.saved.source = strip_bom(source)
     s.digest = std.enc.hex_str(std.crypto.sha256(s.saved.source))
     s.record = s.saved.guides.get(s.digest) ?? Record {}
     let index: u64 = 0
@@ -100,7 +100,7 @@ test "resume legacy records, navigate and isolate per-stage progress" {
     navigate(mut s, "Prior")
     assert done(s, 1) && s.row == 1
     let restored = Session { saved: std.json.decode<Saved>(std.json.encode(s.saved))? }
-    activate(mut restored, guide.clone(), "abc")
+    activate(mut restored, guide.clone(), "\u{feff}abc")
     assert done(restored, 1)
     navigate(mut restored, "Return")
     assert !done(restored, 1)
