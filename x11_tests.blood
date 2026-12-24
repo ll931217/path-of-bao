@@ -1,0 +1,27 @@
+namespace bao
+
+priv fn key_sample(kind: u8, code: u8, tick: u32) -> KeyHeader {
+    KeyHeader { kind: kind, code: code, sequence: 0, time: tick }
+}
+
+test "X11 key release pairs suppress repeats only for toggles" {
+    let keys = Hotkeys { visible: true, codes: [56, 36, 111] }
+    for code in [56u8, 36u8, 111u8] {
+        let first = key_action(mut keys, key_sample(2, code, 100))
+        assert !first.is_empty()
+        assert key_action(mut keys, key_sample(3, code, 200)).is_empty()
+        let repeated = key_action(mut keys, key_sample(2, code, 200))
+        if code == 111 { assert repeated == "Up" }
+        else { assert repeated.is_empty() }
+        assert key_action(mut keys, key_sample(2, code, 300)) == first
+    }
+}
+
+test "X11 hidden overlay ignores queued navigation events" {
+    let keys = Hotkeys { codes: [56, 36, 111] }
+    assert key_action(mut keys, key_sample(2, 56, 31)) == "b"
+    assert key_action(mut keys, key_sample(2, 111, 31)).is_empty()
+    assert key_action(mut keys, key_sample(2, 36, 31)).is_empty()
+    assert key_action(mut keys, key_sample(2, 0, 31)).is_empty()
+    assert std.mem.size_of<KeyHeader>() == 8
+}

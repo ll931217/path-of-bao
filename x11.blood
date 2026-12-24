@@ -1,0 +1,226 @@
+namespace bao
+
+// Only the 8-byte prefix shared by xcb_key_press_event_t and xcb_key_release_event_t.
+@repr(C) @derive(Copy)
+priv struct KeyHeader {
+    kind: u8
+    code: u8
+    sequence: u16
+    time: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct WindowClass { pub instance: u64 = 0, pub name: u64 = 0 }
+
+@repr(C) @derive(Copy)
+pub struct MonitorRect { pub x: i32 = 0, pub y: i32 = 0, pub width: i32 = 0, pub height: i32 = 0 }
+
+pub extern service X11 {
+    // A dedicated connection ensures GTK never consumes events for the passive grabs.
+    fn connect(name: u64, screen: u64) -> u64 = "xcb_connect"
+    fn disconnect(connection: u64) = "xcb_disconnect"
+    fn failed(connection: u64) -> i32 = "xcb_connection_has_error"
+    fn poll(connection: u64) -> u64 = "xcb_poll_for_event"
+    fn release(ptr: u64) = "free"
+    fn grab(connection: u64, owner: u8, root: u32, mods: u16, code: u8, pointer: u8, keyboard: u8) -> u32 = "xcb_grab_key_checked"
+    fn ungrab(connection: u64, code: u8, root: u32, mods: u16) -> u32 = "xcb_ungrab_key_checked"
+    fn check(connection: u64, sequence: u32) -> u64 = "xcb_request_check"
+    fn keycode(display: u64, symbol: u64) -> u8 = "XKeysymToKeycode"
+    fn root(display: u64) -> u64 = "XDefaultRootWindow"
+    fn display() -> u64 = "gdk_display_get_default"
+    fn xdisplay(display: u64) -> u64 = "gdk_x11_display_get_xdisplay"
+    fn screen() -> u64 = "gdk_screen_get_default"
+    fn active(screen: u64) -> u64 = "gdk_screen_get_active_window"
+    fn stack(screen: u64) -> u64 = "gdk_screen_get_window_stack"
+    fn count(list: u64) -> u32 = "g_list_length"
+    fn item(list: u64, index: u32) -> u64 = "g_list_nth_data"
+    fn free_list(list: u64) = "g_list_free"
+    fn unref(window: u64) = "g_object_unref"
+    fn viewable(window: u64) -> i32 = "gdk_window_is_viewable"
+    fn xid(window: u64) -> u64 = "gdk_x11_window_get_xid"
+    fn class_hint(display: u64, xid: u64, mut hint: WindowClass) -> i32 = "XGetClassHint"
+    fn compare(text: u64, prefix: std.ffi.CStr, count: u64) -> i32 = "g_ascii_strncasecmp"
+    fn free_class(ptr: u64) -> i32 = "XFree"
+    fn trap(display: u64) = "gdk_x11_display_error_trap_push"
+    fn untrap(display: u64) -> i32 = "gdk_x11_display_error_trap_pop"
+    fn at_window(display: u64, window: u64) -> u64 = "gdk_display_get_monitor_at_window"
+    fn primary(display: u64) -> u64 = "gdk_display_get_primary_monitor"
+    fn monitor(display: u64, index: i32) -> u64 = "gdk_display_get_monitor"
+    fn geometry(monitor: u64, mut rect: MonitorRect) = "gdk_monitor_get_geometry"
+    fn position(window: u64, x: i32, y: i32) = "gtk_window_move"
+    fn focus(window: u64, accept: i32) = "gtk_window_set_accept_focus"
+    fn show(window: u64) = "gtk_widget_show_all"
+    fn hide(window: u64) = "gtk_widget_hide"
+    fn surface(window: u64) -> u64 = "gtk_widget_get_window"
+    fn shape(display: u64, xid: u64, kind: i32, x: i32, y: i32, rects: u64, count: i32, op: i32, ordering: i32) = "XShapeCombineRectangles"
+    fn raise_window(window: u64) = "gdk_window_raise"
+}
+
+priv const KEY_NAMES: [str; 10] = ["b", "Return", "Up", "Down", "Left", "Right", "Prior", "Next", "Home", "End"]
+priv const KEY_SYMBOLS: [u64; 10] = [0x62, 0xff0d, 0xff52, 0xff54, 0xff51, 0xff53, 0xff55, 0xff56, 0xff50, 0xff57]
+// Control + Mod1, also with either/both Caps Lock and Num Lock.
+priv const MODIFIERS: [u16; 4] = [12, 14, 28, 30]
+
+pub struct Hotkeys {
+    pub ready: bool = false
+    priv connection: u64 = 0
+    priv root: u32 = 0
+    priv codes: Vec<u8> = []
+    priv released: u8 = 0
+    priv release_time: u32 = 0
+    priv visible: bool = false
+}
+
+priv fn bindings(keys: Hotkeys, navigation: bool, grab: bool) -> bool needs { X11 } {
+    let pending: Vec<u32> = []
+    for i in 0..keys.codes.len() {
+        if (i != 0) != navigation { continue }
+        let code = keys.codes[i]
+        for mods in MODIFIERS {
+            let cookie = if grab {
+                X11.grab(keys.connection, 0, keys.root, mods, code, 1, 1)
+            } else {
+                X11.ungrab(keys.connection, code, keys.root, mods)
+            }
+            pending.push(cookie)
+        }
+    }
+    let ok = true
+    for cookie in pending {
+        let err = X11.check(keys.connection, cookie)
+        if err != 0 {
+            X11.release(err)
+            ok = false
+        }
+    }
+    ok && X11.failed(keys.connection) == 0
+}
+
+priv fn close_hotkeys(mut keys: Hotkeys) needs { X11 } {
+    if keys.connection != 0 { X11.disconnect(keys.connection) }
+    keys = Hotkeys {}
+}
+
+priv fn hotkeys() -> Hotkeys needs { X11 } {
+    let display = X11.xdisplay(X11.display())
+    if display == 0 { return Hotkeys {} }
+    let keys = Hotkeys { root: X11.root(display).to_u32() }
+    for symbol in KEY_SYMBOLS {
+        let code = X11.keycode(display, symbol)
+        // Keycode 0 is AnyKey, never issue a grab for a missing key.
+        if code == 0 || keys.codes.contains(code) { return Hotkeys {} }
+        keys.codes.push(code)
+    }
+    keys.connection = X11.connect(0, 0)
+    if keys.connection == 0 || X11.failed(keys.connection) != 0 || !bindings(keys, false, true) {
+        close_hotkeys(mut keys)
+    } else {
+        keys.ready = true
+    }
+    move keys
+}
+
+priv fn key_action(mut keys: Hotkeys, event: KeyHeader) -> str {
+    if event.kind == 3 {
+        keys.released = event.code
+        keys.release_time = event.time
+    }
+    if event.kind != 2 { return "" }
+    for i in 0..keys.codes.len() {
+        if event.code != keys.codes[i] { continue }
+        // Auto-repeat release/press pairs share a timestamp. Repeat movement only.
+        if i < 2 && event.code == keys.released && event.time == keys.release_time { return "" }
+        if i == 0 || keys.visible { return KEY_NAMES[i].clone() }
+    }
+    ""
+}
+
+priv fn poll_key(mut keys: Hotkeys) -> str needs { X11, std.Unsafe } {
+    if !keys.ready { return "" }
+    loop {
+        let event = X11.poll(keys.connection)
+        if event == 0 { return "" }
+        // XCB owns the event layout. Copy only its fixed prefix, then free exactly once.
+        let header = std.ffi.Ptr.from_raw<KeyHeader>(event).read()
+        X11.release(event)
+        let action = key_action(mut keys, header)
+        if !action.is_empty() { return move action }
+    }
+}
+
+priv fn game_window(display: u64, window: u64) -> bool needs { X11 } {
+    if X11.viewable(window) == 0 { return false }
+    let hint = WindowClass {}
+    X11.trap(display)
+    let ok = X11.class_hint(X11.xdisplay(display), X11.xid(window), mut hint)
+    let err = X11.untrap(display)
+    if ok == 0 { return false }
+    let result = false
+    for text in [hint.instance, hint.name] {
+        if text != 0 {
+            if X11.compare(text, c"pathofexile", 11) == 0 { result = true }
+            let _ = X11.free_class(text)
+        }
+    }
+    result && err == 0
+}
+
+priv fn position_hud(window: u64) needs { X11 } {
+    let display = X11.display()
+    let stack = X11.stack(X11.screen())
+    let monitor: u64 = 0
+    if stack != 0 {
+        for i in 0..X11.count(stack).to_u64() {
+            let client = X11.item(stack, i.to_u32())
+            if game_window(display, client) { monitor = X11.at_window(display, client) }
+            X11.unref(client)
+        }
+        X11.free_list(stack)
+    }
+    // i3 can leave the EWMH stacking list empty for the first fullscreen client.
+    if monitor == 0 {
+        let active = X11.active(X11.screen())
+        if active != 0 {
+            if game_window(display, active) { monitor = X11.at_window(display, active) }
+            X11.unref(active)
+        }
+    }
+    let found = monitor != 0
+    if monitor == 0 { monitor = X11.primary(display) }
+    if monitor == 0 { monitor = X11.monitor(display, 0) }
+    if monitor == 0 { return }
+    let rect = MonitorRect {}
+    X11.geometry(monitor, mut rect)
+    let dx: i32 = if found { 22 } else { std.num.max(0, rect.width - 404) }
+    X11.position(window, rect.x + dx, rect.y + std.num.max(70, rect.height / 7))
+}
+
+priv fn set_hud(mut keys: Hotkeys, gtk_window: u64, visible: bool) -> bool needs { X11 } {
+    if !keys.ready { return false }
+    if visible == keys.visible { return true }
+    if !visible {
+        X11.hide(gtk_window)
+        keys.visible = false
+        return bindings(keys, true, false)
+    }
+    if !bindings(keys, true, true) {
+        let _ = bindings(keys, true, false)
+        return false
+    }
+    position_hud(gtk_window)
+    X11.focus(gtk_window, 0)
+    X11.show(gtk_window)
+    let surface = X11.surface(gtk_window)
+    let display = X11.display()
+    // GTK resets its input shape when mapping. Set an empty ShapeInput region afterwards.
+    X11.trap(display)
+    X11.shape(X11.xdisplay(display), X11.xid(surface), 2, 0, 0, 0, 0, 0, 0)
+    if X11.untrap(display) != 0 {
+        X11.hide(gtk_window)
+        let _ = bindings(keys, true, false)
+        return false
+    }
+    X11.raise_window(surface)
+    keys.visible = true
+    true
+}
