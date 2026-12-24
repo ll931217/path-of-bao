@@ -1,0 +1,49 @@
+namespace bao
+
+// Keep only the displayed values here. Checklist and selection state remain in Session.
+@derive(Copy)
+priv struct Animation {
+    reduced: bool = false
+    repaint: bool = false
+    progress: motion.Value = motion.rest(0.0)
+    hud: motion.Value = motion.rest(1.0)
+    section: motion.Value = motion.rest(1.0)
+}
+
+priv fn animate_progress(mut a: Animation, target: f64) {
+    let goal = std.num.clamp(target, 0.0, 1.0).to_f32()
+    if a.reduced {
+        if a.progress.x != goal { a.repaint = true }
+        a.progress = motion.rest(goal)
+    } else {
+        motion.retarget(mut a.progress, goal)
+    }
+}
+
+// Keep text readable even when the player navigates faster than the reveal.
+priv fn reveal_hud(mut a: Animation) {
+    if a.reduced { return }
+    a.hud = motion.rest(0.55)
+    motion.retarget(mut a.hud, 1.0)
+}
+
+priv fn reveal_section(mut a: Animation) {
+    if a.reduced { return }
+    a.section = motion.rest(0.65)
+    motion.retarget(mut a.section, 1.0)
+}
+
+priv fn progress_value(a: Animation) -> f64 { std.num.clamp(a.progress.x, 0.0, 1.0).to_f64() }
+priv fn hud_opacity(a: Animation) -> f64 { a.hud.x.to_f64() }
+priv fn section_opacity(a: Animation) -> f64 { a.section.x.to_f64() }
+
+// Paint the settling frame too. No new work is scheduled once all three springs rest.
+priv fn advance_animation(mut a: Animation, dt: f64) -> bool {
+    if !a.repaint && !motion.moving(a.progress) && !motion.moving(a.hud) && !motion.moving(a.section) { return false }
+    a.repaint = false
+    let seconds = std.num.clamp(dt, 0.0, 1.0).to_f32()
+    let _ = motion.advance(mut a.progress, motion.REFLOW.enter, seconds, 0.0004)
+    let _ = motion.advance(mut a.hud, motion.SNAP.enter, seconds, 0.002)
+    let _ = motion.advance(mut a.section, motion.SETTLE.enter, seconds, 0.002)
+    true
+}

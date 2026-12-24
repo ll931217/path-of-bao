@@ -1,0 +1,38 @@
+namespace bao
+
+test "progress, HUD and sections settle independently and stop repainting" {
+    let a = Animation {}
+    assert !advance_animation(mut a, 0.016)
+    animate_progress(mut a, 1.0)
+    reveal_hud(mut a)
+    reveal_section(mut a)
+    assert hud_opacity(a) >= 0.54 && hud_opacity(a) <= 0.56
+    assert section_opacity(a) >= 0.64 && section_opacity(a) <= 0.66
+    assert advance_animation(mut a, 0.050)
+    assert progress_value(a) > 0.0 && progress_value(a) < 1.0
+    assert hud_opacity(a) > 0.55 && hud_opacity(a) < 1.0
+    assert section_opacity(a) > 0.65 && section_opacity(a) < 1.0
+    let partial = progress_value(a)
+    let visible = section_opacity(a)
+    reveal_hud(mut a)
+    assert section_opacity(a) == visible
+    animate_progress(mut a, 0.25)
+    assert progress_value(a) == partial
+    assert advance_animation(mut a, 3.0)
+    assert progress_value(a) == 0.25
+    assert hud_opacity(a) == 1.0 && section_opacity(a) == 1.0
+    assert !advance_animation(mut a, 0.016)
+}
+
+test "reduced motion skips entrance fades and paints progress once" {
+    let a = Animation { reduced: true }
+    reveal_hud(mut a)
+    reveal_section(mut a)
+    assert !advance_animation(mut a, 0.016)
+    assert hud_opacity(a) == 1.0 && section_opacity(a) == 1.0
+    animate_progress(mut a, 0.5)
+    assert progress_value(a) == 0.5
+    assert advance_animation(mut a, 0.0)
+    animate_progress(mut a, 0.5)
+    assert !advance_animation(mut a, 0.016)
+}
