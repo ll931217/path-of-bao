@@ -180,7 +180,7 @@ priv fn locate_tree(f: TreeFrame, tree: Map<str, TreePoint>, root: TreePoint) ->
                 let trial = trace_lights(f, tree, root, Projection {
                     x: p.x - ax * delta + dx, y: p.y - ay * delta + dy, scale: p.scale + delta,
                 })
-                if trial.score > best.score { best = move trial }
+                if trial.ids.len() >= 3 && trial.score > best.score && portrait(f, trial.position) { best = move trial }
             }
         }
     }

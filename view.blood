@@ -144,7 +144,7 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Gtk.add(empty, logo(82))
     Gtk.add(empty, styled(Gtk.label(c"CHOOSE A BUILD TO FOLLOW"), c"empty-title"))
     Gtk.add(empty, styled(Gtk.label(c"Paste a Path of Building export or open a .build, .xml or .txt file."), c"muted"))
-    Gtk.add(empty, styled(Gtk.label(c"Ctrl+Alt+G in game scans the Character or Skills panel once."), c"muted"))
+    Gtk.add(empty, styled(Gtk.label(c"Ctrl+Alt+G scans Character, Skills or the passive tree once."), c"muted"))
     let guide = Gtk.box_new(1, 14)
     Gtk.pack(body, guide, 1, 1, 0)
     let head = Gtk.box_new(0, 12)

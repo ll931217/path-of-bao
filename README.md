@@ -38,11 +38,19 @@ With Follow on, a fresh level-up or death notice for a saved character switches 
 
 ## Following a passive tree
 
-Skills, Gear and Passives share one page. Click a section heading or a row to focus it in the compact HUD. Each section has its own stage selector when multiple stages exist.
+Skills, Gear and Passives share one page. Click a section heading or a row to focus it in the compact HUD. Each section has its own stage selector when multiple stages exist. Drag the dividers between columns and rows to resize the panes, including Notes and Equipped. Divider positions survive stage and build changes until you quit.
 
-- A red ring marks the next reachable point. Red nodes are already taken and white nodes are planned. **Overview** fits the route on screen. Click a planned node to inspect it, **Next** to return to the recommendation, or **Ascendancy** to inspect a separate ascendancy point.
+- A red ring marks the next reachable point. Red nodes are already taken and white nodes are planned. Scroll over the map to zoom around the pointer or use **−** and **+**. Drag the background to pan. **Center** returns to your selection and **Overview** fits the route on screen. Click a planned node to inspect it, **Next** to return to the recommendation, or **Ascendancy** to inspect a separate ascendancy point.
 - After spending the point in game, click **Mark taken** or press **Ctrl+Alt+Enter** with Passives focused in the HUD. Both views recenter on the next connected point. To correct a manual check, select the node and choose **Undo**, or toggle it in **List**.
 - The app uses guide order to choose among connected candidates. A PoB export can contain a final set of nodes without an author-specified leveling order. Review refunds, weapon-set changes and disconnected nodes in **List**. The app never spends a point for you.
+
+### Scan allocated passives
+
+1. Select or scan the correct character and build. The passive tree itself does not identify your character.
+2. Open the in-game passive tree. Zoom out until the central portrait, the bright star on its rim and a continuous path of at least three allocated regular nodes are visible. Move the pointer away from the path to dismiss tooltips.
+3. Press **Ctrl+Alt+G** once. Path of Bao matches the star, portrait and lit node positions against the build's tree, checks the matching planned passives, and focuses the next reachable point. Review the result in **List**. **Undo scan** removes just the checks added by the most recent scan that added points to this character and build.
+
+Only regular passives connected to the visible start can be detected. Partly hidden paths, different tree versions, very small nodes, search highlights and unusual display settings can cause misses or false matches. Clear any search, adjust the zoom and scan again. Scans never uncheck points. Correct individual checks manually after a refund. Check ascendancy and weapon-set changes separately.
 
 Level-ups can change the stage. The log and skill scans cannot identify allocated passives. If you link character JSON containing `character.passives.hashes`, those nodes count as taken for that character until the snapshot changes. Free starting nodes do not count toward progress. Manual checks remain separate for each character and build.
 
@@ -58,7 +66,7 @@ The login lines do not include your name or equipped gems. Direct account access
 2. Open **Skills** and press **Ctrl+Alt+G** again. **Equipped → Last scan** shows the recognized names for the selected character. Hover a support gem so its tooltip is visible and scan again to include its name. Each successful skills scan replaces just the previous scan for that character. An empty result leaves it intact.
 3. Check the result against the panel. The scanner expects English text, Latin character names of at least three letters or digits, and the default left-side keyboard and mouse layout. UI scaling, letterboxing, scrolling and obscured text can cause misses. Icons alone cannot identify supports. The scan does not infer support tiers, levels or links. Use a linked export for those details.
 
-The shortcut works even with the HUD hidden. Following [GGG’s overlay rules](https://www.pathofexile.com/developer/docs), the app takes a single in-memory capture of the focused game window per manual press. It briefly hides the HUD to keep it out of the image. It saves only matched names and their categories. Screenshots and raw OCR text are never stored or uploaded. Login and log events never trigger a capture.
+The shortcut works even with the HUD hidden. Following [GGG’s overlay rules](https://www.pathofexile.com/developer/docs), the app takes a single in-memory capture of the focused game window per manual press. It briefly hides the HUD to keep it out of the image. It saves matched names and categories or the recognized guide checks. Screenshots and raw OCR text are never stored or uploaded. Login and log events never trigger a capture.
 
 ### Link a character export
 
@@ -76,7 +84,7 @@ Switch to the game and press **Ctrl+Alt+B**. The overlay appears on the visible 
 | Hold Ctrl+Alt and press | Action |
 | --- | --- |
 | B | Show or hide the overlay |
-| G | Scan Character or Skills once in the focused game |
+| G | Scan Character, Skills or the passive tree once in the focused game |
 | Left / Right | Cycle guide sections and equipped snapshots |
 | Page Up / Page Down | Change the selected section's stage |
 | Up / Down | Move between entries |

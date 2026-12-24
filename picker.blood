@@ -78,7 +78,7 @@ priv fn refresh_picker(mut p: Picker, s: Session) needs { Gtk, std.mem.Arena } {
     Gtk.choose(p.character, p.person)
     let who = s.saved.profiles.get(s.saved.character) ?? Character {}
     let hint = if s.saved.character.is_empty() { "Choose a character" } else { "${hud_identity(s)}  ${who.role}" }
-    Gtk.tooltip(p.character, ctext("$hint\nCtrl+Alt+G scans the Character or Skills panel once."))
+    Gtk.tooltip(p.character, ctext("$hint\nCtrl+Alt+G scans Character, Skills or the passive tree once."))
     if s.digest.is_empty() {
         p.builds.push("")
         Gtk.append(p.build, c"Choose a build")

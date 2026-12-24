@@ -1,0 +1,70 @@
+namespace bao
+
+// Small synthetic luminance fixture. Positions are deliberately independent
+// of the production projection and no game artwork is needed by the tests.
+priv fn scan_fixture() -> Map<str, TreePoint> {
+    let tree = Map.new<str, TreePoint>()
+    tree.insert("0", TreePoint { id: "0", x: -1245.0, y: -729.0, start: true, classes: ["Druid"], links: ["1"] })
+    tree.insert("1", TreePoint { id: "1", x: -1530.0, y: -730.0, links: ["0", "2"] })
+    tree.insert("2", TreePoint { id: "2", x: -2070.0, y: -850.0, links: ["1", "3"] })
+    tree.insert("3", TreePoint { id: "3", x: -2230.0, y: -810.0, links: ["2", "4"] })
+    tree.insert("4", TreePoint { id: "4", x: -2350.0, y: -930.0, links: ["3", "5"] })
+    tree.insert("5", TreePoint { id: "5", x: -2770.0, y: -1070.0, links: ["4"] })
+    tree
+}
+
+priv fn ring(mut f: TreeFrame, x: i32, y: i32, low: i32, high: i32) {
+    for row in (y - high).to_u64()..(y + high + 1).to_u64() {
+        for col in (x - high).to_u64()..(x + high + 1).to_u64() {
+            let dx = col.to_i32() - x
+            let dy = row.to_i32() - y
+            let radius = dx * dx + dy * dy
+            if radius >= low * low && radius <= high * high {
+                f.light[row * f.width.to_u64() + col] = 128
+            }
+        }
+    }
+}
+
+test "image alignment requires a portrait, a star and a connected sequence of lit rims" {
+    let tree = scan_fixture()
+    let root = tree.get("0")?
+    let f = TreeFrame { width: 800, height: 540, stars: [(315, 222)] }
+    for _ in 0..432000 { f.light.push(12) }
+    for (x, y) in [(297i32, 227i32), (243, 215), (227, 219), (173, 193)] {
+        ring(mut f, x, y, 2, 6)
+    }
+    assert locate_tree(f, tree, root).ids.is_empty()
+    ring(mut f, 450, 300, 148, 156)
+    let found = locate_tree(f, tree, root)
+    assert found.ids.len() == 3 && found.ids.contains("3") && !found.ids.contains("5")
+    ring(mut f, 215, 207, 2, 6)
+    assert locate_tree(f, tree, root).ids.len() == 5
+    f.stars.clear()
+    assert locate_tree(f, tree, root).ids.is_empty()
+}
+
+test "scans only add visible planned rows and undo leaves manual changes and exports alone" {
+    let s = Session { saved: Saved { character: "One" }, tree: scan_fixture() }
+    let guide = native_guide(r#"{"name":"Test","ascendancy":"Druid2","passives":["1","2","3","4","5"]}"#, Map.new())?
+    activate(mut s, guide.clone(), "plan")
+    assert passive_root(s, s.guide.sections[0].stages[0].rows) is .Some(_)
+    navigate(mut s, "Return")
+    s.saved.loadouts.insert("One", Loadout { label: "Export", hashes: ["2"] })
+    let lit: Vec<str> = ["1", "2", "3", "3", "4", "unknown"]
+    assert merge_passives(mut s, 0, 0, lit) == 2 && s.row == 4
+    assert merge_passives(mut s, 0, 0, lit) == 0
+    assert s.record.scan_added.len() == 2
+    s.row = 2
+    navigate(mut s, "Return")
+    navigate(mut s, "Return")
+    assert s.record.scan_added.len() == 1
+    remember(mut s)
+    let other = Session { saved: std.json.decode<Saved>(std.json.encode(s.saved))?, tree: scan_fixture() }
+    other.saved.character = "Two"
+    activate(mut other, guide.clone(), "plan")
+    assert other.record.scan_added.is_empty() && other.record.checked.is_empty()
+    undo_passives(mut s)
+    assert done(s, 0) && done(s, 2) && !done(s, 3) && route(s, 0, 0).locked[1]
+    assert s.row == 3
+}
