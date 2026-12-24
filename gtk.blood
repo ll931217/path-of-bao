@@ -1,0 +1,117 @@
+namespace bao
+
+// GTK3 on 64-bit Linux. Widget handles are borrowed from their parent container.
+priv extern service Gtk {
+    fn init(argc: u64, argv: u64) -> i32 = "gtk_init_check"
+    fn pending() -> i32 = "gtk_events_pending"
+    fn iterate(wait: i32) -> i32 = "gtk_main_iteration_do"
+    fn sleep(micros: u32) -> i32 = "usleep"
+    fn retain(widget: u64) -> u64 = "g_object_ref"
+    fn release(widget: u64) = "g_object_unref"
+    fn free(text: std.ffi.CStr) = "g_free"
+    fn window(kind: i32) -> u64 = "gtk_window_new"
+    fn title(window: u64, name: std.ffi.CStr) = "gtk_window_set_title"
+    fn size(window: u64, w: i32, h: i32) = "gtk_window_set_default_size"
+    fn resize(window: u64, w: i32, h: i32) = "gtk_window_resize"
+    fn accept(window: u64, focus: i32) = "gtk_window_set_accept_focus"
+    fn above(window: u64, keep: i32) = "gtk_window_set_keep_above"
+    fn visible(window: u64) -> i32 = "gtk_widget_get_visible"
+    fn show(widget: u64) = "gtk_widget_show_all"
+    fn destroy(widget: u64) = "gtk_widget_destroy"
+    fn focus(widget: u64) = "gtk_widget_grab_focus"
+    fn sensitive(widget: u64, enabled: i32) = "gtk_widget_set_sensitive"
+    fn style(widget: u64) -> u64 = "gtk_widget_get_style_context"
+    fn add_class(context: u64, name: std.ffi.CStr) = "gtk_style_context_add_class"
+    fn remove_class(context: u64, name: std.ffi.CStr) = "gtk_style_context_remove_class"
+    fn css() -> u64 = "gtk_css_provider_new"
+    fn css_data(provider: u64, text: std.ffi.CStr, size: i64, error: u64) -> i32 = "gtk_css_provider_load_from_data"
+    fn screen() -> u64 = "gdk_screen_get_default"
+    fn apply_css(screen: u64, provider: u64, priority: u32) = "gtk_style_context_add_provider_for_screen"
+    fn box_new(direction: i32, spacing: i32) -> u64 = "gtk_box_new"
+    fn add(parent: u64, child: u64) = "gtk_container_add"
+    fn pack(parent: u64, child: u64, expand: i32, fill: i32, space: u32) = "gtk_box_pack_start"
+    fn border(parent: u64, pixels: u32) = "gtk_container_set_border_width"
+    fn separator(direction: i32) -> u64 = "gtk_separator_new"
+    fn label(text: std.ffi.CStr) -> u64 = "gtk_label_new"
+    fn align(label: u64, x: f32) = "gtk_label_set_xalign"
+    fn wrap(label: u64, enabled: i32) = "gtk_label_set_line_wrap"
+    fn wrap_mode(label: u64, mode: i32) = "gtk_label_set_line_wrap_mode"
+    fn width(label: u64, chars: i32) = "gtk_label_set_max_width_chars"
+    fn ellipsis(label: u64, mode: i32) = "gtk_label_set_ellipsize"
+    fn text(label: u64, text: std.ffi.CStr) = "gtk_label_set_text"
+    fn tooltip(widget: u64, text: std.ffi.CStr) = "gtk_widget_set_tooltip_text"
+    fn toggle(name: std.ffi.CStr) -> u64 = "gtk_toggle_button_new_with_label"
+    fn button_text(button: u64, text: std.ffi.CStr) = "gtk_button_set_label"
+    fn active(button: u64) -> i32 = "gtk_toggle_button_get_active"
+    fn set_active(button: u64, active: i32) = "gtk_toggle_button_set_active"
+    fn check() -> u64 = "gtk_check_button_new"
+    fn combo() -> u64 = "gtk_combo_box_text_new"
+    fn append(combo: u64, text: std.ffi.CStr) = "gtk_combo_box_text_append_text"
+    fn clear(combo: u64) = "gtk_combo_box_text_remove_all"
+    fn choice(combo: u64) -> i32 = "gtk_combo_box_get_active"
+    fn choose(combo: u64, index: i32) = "gtk_combo_box_set_active"
+    fn scroll(h: u64, v: u64) -> u64 = "gtk_scrolled_window_new"
+    fn policy(scroll: u64, x: i32, y: i32) = "gtk_scrolled_window_set_policy"
+    fn max_height(scroll: u64, height: i32) = "gtk_scrolled_window_set_max_content_height"
+    fn natural(scroll: u64, enabled: i32) = "gtk_scrolled_window_set_propagate_natural_height"
+    fn adjustment(scroll: u64) -> u64 = "gtk_scrolled_window_get_vadjustment"
+    fn value(adj: u64) -> f64 = "gtk_adjustment_get_value"
+    fn page(adj: u64) -> f64 = "gtk_adjustment_get_page_size"
+    fn scroll_to(adj: u64, value: f64) = "gtk_adjustment_set_value"
+    fn list_new() -> u64 = "gtk_list_box_new"
+    fn row(list: u64, index: i32) -> u64 = "gtk_list_box_get_row_at_index"
+    fn selected(list: u64) -> u64 = "gtk_list_box_get_selected_row"
+    fn index(row: u64) -> i32 = "gtk_list_box_row_get_index"
+    fn select(list: u64, row: u64) = "gtk_list_box_select_row"
+    fn progress() -> u64 = "gtk_progress_bar_new"
+    fn fraction(bar: u64, value: f64) = "gtk_progress_bar_set_fraction"
+    fn clipboard(atom: u64) -> u64 = "gtk_clipboard_get"
+    fn atom(name: std.ffi.CStr, only: i32) -> u64 = "gdk_atom_intern"
+    fn paste(board: u64) -> Option<std.ffi.CStr> = "gtk_clipboard_wait_for_text"
+    fn chooser(title: std.ffi.CStr, parent: u64, action: i32, ok: std.ffi.CStr, cancel: std.ffi.CStr) -> u64 = "gtk_file_chooser_native_new"
+    fn set_folder(dialog: u64, path: std.ffi.CStr) -> i32 = "gtk_file_chooser_set_current_folder"
+    fn filter_new() -> u64 = "gtk_file_filter_new"
+    fn pattern(filter: u64, glob: std.ffi.CStr) = "gtk_file_filter_add_pattern"
+    fn filter_add(dialog: u64, filter: u64) = "gtk_file_chooser_add_filter"
+    fn run(dialog: u64) -> i32 = "gtk_native_dialog_run"
+    fn filename(dialog: u64) -> Option<std.ffi.CStr> = "gtk_file_chooser_get_filename"
+}
+
+priv fn ctext(s: str) -> std.ffi.CStr needs { std.mem.Arena } {
+    std.ffi.CStr.from_str(s) ?? c"Invalid text"
+}
+
+priv fn owned_text(value: Option<std.ffi.CStr>) -> str needs { Gtk } {
+    let .Some(raw) = value else { return "" }
+    let result = raw.to_str() ?? ""
+    Gtk.free(raw)
+    result
+}
+
+priv fn clipboard_text() -> str needs { Gtk } {
+    owned_text(Gtk.paste(Gtk.clipboard(Gtk.atom(c"CLIPBOARD", 0))))
+}
+
+priv fn choose_path(parent: u64, mode: str, game: str) -> str needs { Gtk, std.mem.Arena } {
+    let folder = mode == "folder"
+    let title = if folder { c"Select the game settings folder" } else if mode == "open" { c"Open build guide" } else { c"Install into game folder" }
+    let dialog = Gtk.chooser(title, parent, if folder { 2 } else { 0 }, if mode == "install" { c"Install" } else { c"Select" }, c"Cancel")
+    defer { Gtk.release(dialog) }
+    if !folder {
+        let filter = Gtk.filter_new()
+        Gtk.pattern(filter, c"*.[bB][uU][iI][lL][dD]")
+        if mode == "open" {
+            Gtk.pattern(filter, c"*.[xX][mM][lL]")
+            Gtk.pattern(filter, c"*.[tT][xX][tT]")
+        } else {
+            Gtk.pattern(filter, c"*.[fF][iI][lL][tT][eE][rR]")
+        }
+        Gtk.filter_add(dialog, filter)
+    }
+    if !game.is_empty() && mode != "install" {
+        let path = if folder { game.clone() } else { std.path.join(game, "BuildPlanner") }
+        let _ = Gtk.set_folder(dialog, ctext(path))
+    }
+    if Gtk.run(dialog) != -3 { return "" }
+    owned_text(Gtk.filename(dialog))
+}
