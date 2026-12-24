@@ -23,7 +23,10 @@ priv fn read_private(cache: bool, leaf: str) -> str needs { std.sys.Fs, std.sys.
 }
 
 priv fn save_private(cache: bool, leaf: str, text: str) -> bool needs { std.sys.Fs, std.sys.Env } {
-    let dir = app_dir(cache)
+    save_in_dir(app_dir(cache), leaf, text)
+}
+
+priv fn save_in_dir(dir: str, leaf: str, text: str) -> bool needs { std.sys.Fs } {
     if dir.is_empty() { return false }
     let parent = std.path.parent(dir) ?? return false
     std.sys.Fs.make_dir_all(parent) ?? return false
@@ -44,7 +47,11 @@ priv fn read_state() -> str needs { std.sys.Fs, std.sys.Env } {
 }
 
 priv fn write_state(text: str) -> bool needs { std.sys.Fs, std.sys.Env } {
-    text.len() <= 64 * 1024 * 1024 && save_private(false, "state.json", text)
+    write_state_in(app_dir(false), text)
+}
+
+priv fn write_state_in(dir: str, text: str) -> bool needs { std.sys.Fs } {
+    text.len() <= 64 * 1024 * 1024 && save_in_dir(dir, "state.json", text)
 }
 
 priv const CACHE_FILE: str = "poe2-1.0.json"

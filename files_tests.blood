@@ -79,7 +79,8 @@ test "private progress and cached tree names round trip independently" {
             assert read_state() == ""
             assert write_state("中文")
             assert read_state() == "中文"
-            assert write_state("{}")
+            assert !write_state_in("", "missing")
+            assert write_state_in(app_dir(false), "{}")
             assert std.sys.Fs.stat("$root/.local/state/path-of-bao/state.json")?.mode & 511 == 384
             assert cache_tree(r#"{"nodes":{"4":{"name":"Shock","stringId":"shock4","unused":true}}}"#)
             assert !cache_tree("invalid")
