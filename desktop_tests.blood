@@ -28,10 +28,14 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         assert s.row == 1
         assert select_row(ui, mut s, "Return")
         update_view(mut ui, s)
-        assert Gtk.active(ui.checks[1]) != 0
+        assert Gtk.checked(ui.checks[1]) != 0
+        paint_motion(mut ui, 0.05)
+        assert progress_value(ui.animation) > 0.0 && progress_value(ui.animation) < 0.5
+        paint_motion(mut ui, 1.0)
+        assert progress_value(ui.animation) == 0.5
         assert !import_guide(mut ui, mut s, "bad", Map.new())
         assert s.saved.source == wrapped
-        toggle_hud(ui, mut keys)
+        toggle_hud(mut ui, mut keys)
         assert Gtk.visible(ui.hud.window) != 0
         let count: i32 = -1
         let order: i32 = 0
@@ -39,8 +43,25 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         let rects = DisplayTest.rectangles(X11.xdisplay(X11.display()), xid, 2, mut count, mut order)
         if rects != 0 { let _ = X11.free_class(rects) }
         assert count == 0
-        toggle_hud(ui, mut keys)
+        toggle_hud(mut ui, mut keys)
         assert Gtk.visible(ui.hud.window) == 0
+        let multi = r#"<PathOfBuilding2><Build/><Skills><Skill><Gem nameSpec="Arc"/></Skill></Skills><Notes>Use Arc</Notes></PathOfBuilding2>"#
+        assert import_guide(mut ui, mut s, multi, Map.new())
+        assert ui.tabs.len() == 2
+        Gtk.set_active(ui.tabs[1], 1)
+        assert select_row(ui, mut s, "")
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        assert s.section == 1
+        paint_motion(mut ui, 0.05)
+        assert ui.selection.x > 0.0 && ui.selection.x < 1.0
+        paint_motion(mut ui, 1.0)
+        assert ui.selection.x == 1.0
+        ui.animation.reduced = true
+        Gtk.set_active(ui.tabs[0], 1)
+        assert select_row(ui, mut s, "")
+        rebuild(mut ui, s)
+        assert ui.selection.x == 0.0
         close_hotkeys(mut keys)
         Gtk.destroy(ui.hud.window)
         Gtk.destroy(ui.window)

@@ -6,10 +6,16 @@ priv fn clicked(widget: u64) -> bool needs { Gtk } {
     true
 }
 
+priv fn message(ui: Manager, text: std.ffi.CStr, error: bool) needs { Gtk } {
+    let style = Gtk.style(ui.status)
+    if error { Gtk.add_class(style, c"error") } else { Gtk.remove_class(style, c"error") }
+    Gtk.text(ui.status, text)
+}
+
 priv fn save_progress(ui: Manager, mut s: Session) needs { Gtk, std.sys.Fs, std.sys.Env } {
     remember(mut s)
     if !write_state(std.json.encode(s.saved)) {
-        Gtk.text(ui.status, c"Could not save your progress. Check the state folder permissions.")
+        message(ui, c"Could not save your progress. Check the state folder permissions.", true)
     }
 }
 
@@ -23,20 +29,22 @@ priv fn display_folder(ui: Manager, game: str) needs { Gtk, std.mem.Arena } {
 priv fn import_guide(mut ui: Manager, mut s: Session, text: str, names: Map<str, str>)
     -> bool needs { Gtk, std.mem.Arena } {
     let .Some(guide) = load_guide(text, names) else {
-        Gtk.text(ui.status, c"Invalid guide. Use a PoB export code, XML or a PoE2 .build file.")
+        message(ui, c"Invalid guide. Use a PoB export code, XML or a PoE2 .build file.", true)
         return false
     }
+    for tab in ui.tabs { Gtk.destroy(tab) }
+    ui.tabs.clear()
     activate(mut s, move guide, text)
     rebuild(mut ui, s)
     update_view(mut ui, s)
-    Gtk.text(ui.status, c"Guide loaded. Check off entries as you go. Progress saves locally.")
+    message(ui, c"Guide loaded. Progress saves automatically on this device.", false)
     true
 }
 
 priv fn open_file(mut ui: Manager, mut s: Session, path: str, names: Map<str, str>)
     needs { Gtk, std.mem.Arena, std.sys.Fs, std.sys.Env } {
     let bytes = std.sys.Fs.read_regular_bounded(path, 8_388_608) ?? {
-        Gtk.text(ui.status, c"Cannot read the guide or it exceeds 8 MiB.")
+        message(ui, c"Cannot read the guide or it exceeds 8 MiB.", true)
         return
     }
     if import_guide(mut ui, mut s, bytes.to_str() ?? "", names) {
@@ -44,12 +52,13 @@ priv fn open_file(mut ui: Manager, mut s: Session, path: str, names: Map<str, st
     }
 }
 
-priv fn toggle_hud(ui: Manager, mut keys: Hotkeys) needs { Gtk, X11 } {
+priv fn toggle_hud(mut ui: Manager, mut keys: Hotkeys) needs { Gtk, X11 } {
     let show = Gtk.visible(ui.hud.window) == 0
     if set_hud(mut keys, ui.hud.window, show) {
+        if show { reveal_hud(mut ui.animation) }
         Gtk.button_text(ui.toggle, if show { c"Hide overlay" } else { c"Show overlay" })
     } else {
-        Gtk.text(ui.status, c"Overlay unavailable. Check X11 shortcuts and close other instances.")
+        message(ui, c"Overlay unavailable. Check X11 shortcuts and close other instances.", true)
     }
 }
 
@@ -58,10 +67,13 @@ priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk } 
         navigate(mut s, key)
         return true
     }
-    let section = Gtk.choice(ui.sections)
-    if section >= 0 && section.to_u64() != s.section {
-        select_section(mut s, section.to_u64())
-        return true
+    for i in 0..ui.tabs.len() {
+        let active = Gtk.active(ui.tabs[i]) != 0
+        if i == s.section && !active { Gtk.set_active(ui.tabs[i], 1) }
+        if i != s.section && active {
+            select_section(mut s, i)
+            return true
+        }
     }
     let stage = Gtk.choice(ui.stages)
     if stage >= 0 && stage.to_u64() != s.stage {
@@ -69,7 +81,7 @@ priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk } 
         return true
     }
     for i in 0..ui.checks.len() {
-        if (Gtk.active(ui.checks[i]) != 0) != ui.marked[i] {
+        if (Gtk.checked(ui.checks[i]) != 0) != ui.marked[i] {
             s.row = i
             navigate(mut s, "Return")
             return true
@@ -102,20 +114,23 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
             "folder" => {
                 s.saved.game = move path
                 display_folder(ui, s.saved.game)
-                Gtk.text(ui.status, c"Game folder saved.")
+                message(ui, c"Game folder saved.", false)
                 save_progress(ui, mut s)
             },
-            _ => Gtk.text(ui.status, ctext(install(path, s.saved.game))),
+            _ => {
+                let result = install(path, s.saved.game)
+                message(ui, ctext(result), !result.starts_with("Installed "))
+            },
         }
         return
     }
     let key = poll_key(mut keys)
     if s.guide.sections.is_empty() {
-        if key == "b" { Gtk.text(ui.status, c"Import a guide first.") }
+        if key == "b" { message(ui, c"Import a guide first.", true) }
         return
     }
     if clicked(ui.toggle) || key == "b" {
-        toggle_hud(ui, mut keys)
+        toggle_hud(mut ui, mut keys)
         return
     }
     if key == "Home" || key == "End" {
@@ -144,11 +159,18 @@ priv fn run_desktop(path: str, hud: bool) -> u8
         std.sys.Stdio.eprintln("Ctrl+Alt+B unavailable. Close any other Path of Bao instance.")
         return 1
     }
+    let settings = Gtk.settings()
+    if std.sys.Env.var("BAO_REDUCED_MOTION") == .Some("1") {
+        Gtk.set_setting(settings, c"gtk-enable-animations", 0, 0)
+    }
+    let animations: i32 = 1
+    Gtk.get_setting(settings, c"gtk-enable-animations", mut animations, 0)
     let names = tree_names()
     let saved = std.json.decode<Saved>(read_state()) ?? Saved {}
     let s = Session { saved: move saved }
     if s.saved.game.is_empty() { s.saved.game = detect_game_dir() }
     let ui = provide { std.mem.Arena } { manager() }
+    ui.animation.reduced = animations == 0
     provide { std.mem.Arena } {
         display_folder(ui, s.saved.game)
         if !path.is_empty() {
@@ -157,12 +179,19 @@ priv fn run_desktop(path: str, hud: bool) -> u8
             let source = s.saved.source.clone()
             let _ = import_guide(mut ui, mut s, source, names)
         }
-        if hud && !s.guide.sections.is_empty() { toggle_hud(ui, mut keys) }
+        if hud && !s.guide.sections.is_empty() { toggle_hud(mut ui, mut keys) }
     }
+    let last = Gtk.now()
     loop {
         while Gtk.pending() != 0 { let _ = Gtk.iterate(0) }
         if Gtk.visible(ui.window) == 0 { break }
         provide { std.mem.Arena } { dispatch(mut ui, mut s, mut keys, names) }
+        if Gtk.visible(ui.window) == 0 { break }
+        let now = Gtk.now()
+        // Cap the first step after modal dialogs so a new reveal still plays.
+        let dt = std.num.clamp((now - last).to_f64() / 1_000_000.0, 0.0, 0.05)
+        last = now
+        paint_motion(mut ui, dt)
         let _ = Gtk.sleep(16000)
     }
     close_hotkeys(mut keys)

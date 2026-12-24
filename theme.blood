@@ -1,0 +1,113 @@
+namespace bao
+
+// Blood ui.Theme.dark(), ui.kit and the native checklist example.
+priv const STYLE: str = """
+@define-color canvas #111113;
+@define-color surface #18181b;
+@define-color edge #27272a;
+@define-color ink #f4f4f5;
+@define-color muted #a1a1aa;
+@define-color subtle #71717a;
+@define-color accent #dc2626;
+@define-color hairline #353539;
+window, menu, tooltip, popover { background-color: @canvas; color: @ink; }
+window, button, label, entry, menuitem, treeview {
+  font: 14px "Inter", sans-serif; text-shadow: none;
+}
+.bao label, .hud label { color: @ink; }
+.bao .brand, .hud .brand { font-weight: 800; font-size: 16px; letter-spacing: -0.4px; }
+.bao .heading, .hud .heading { font-weight: 600; font-size: 21px; letter-spacing: -0.5px; }
+.bao .counter { color: @muted; font-size: 14px; }
+.bao .muted, .hud .muted, .bao .status, .bao .game { color: @muted; font-size: 13px; }
+.bao .error { color: #fb9890; }
+.bao .row-title { font-weight: 500; }
+.bao .empty-title { font-size: 22px; font-weight: 600; }
+.bao .empty-icon { color: @subtle; }
+.bao .legend label, .hud .legend label { color: @muted; font-size: 12px; }
+.bao .legend .key, .hud .legend .key {
+  color: @ink; font: 11px "JetBrains Mono", monospace; background: @edge;
+  border-radius: 4px; padding: 2px 6px;
+}
+button, entry {
+  color: @ink; background: @surface; border: 1px solid #37373b; border-radius: 8px;
+  box-shadow: none; padding: 6px 12px; min-height: 22px; min-width: 0;
+  transition: background-color 130ms ease-out, border-color 130ms ease-out, box-shadow 160ms ease-out;
+}
+button label, .bao button label { font-size: 13px; font-weight: 500; }
+button image { margin-right: 3px; color: inherit; -gtk-icon-shadow: none; }
+button:hover { background: #28282b; border-color: #45454b; }
+button:active { background: #37373b; }
+entry:focus { border-color: @muted; }
+button:focus, switch:focus { outline-color: #eeeeee; outline-offset: 2px; }
+button.primary, button.suggested-action { color: white; background: @accent; border-color: transparent; }
+button.primary label, button.suggested-action label { color: white; font-weight: 600; }
+button.primary:hover, button.suggested-action:hover { background: #e43535; }
+button.primary:active, button.suggested-action:active { background: #b91e1e; }
+button:disabled, button.primary:disabled { opacity: 0.48; }
+.bao .segments { background: #0c0c0e; border-radius: 9px; padding: 3px; }
+.bao .segments button {
+  min-height: 30px; padding: 0; border: none; border-radius: 7px;
+  background: transparent; box-shadow: none;
+}
+.bao .segments button label { color: @muted; transition: color 150ms ease-out; }
+.bao .segments button:hover label, .bao .segments button:checked label { color: @ink; }
+.bao .segments .plate { background: @edge; border-radius: 7px; }
+.bao combobox, .bao combobox box { background: transparent; border: 0; padding: 0; }
+.bao combobox button { background: @canvas; padding: 5px 10px; }
+.bao combobox button:hover { background: @edge; }
+.bao combobox arrow { color: @muted; min-width: 14px; }
+menu, popover { background: @surface; border: 1px solid @edge; padding: 4px; }
+menuitem { color: @ink; padding: 7px; border-radius: 6px; }
+menuitem:hover, menuitem:selected { background: #303034; }
+separator { background: @edge; min-height: 1px; }
+.bao .card { background: @surface; border: 1px solid @edge; border-radius: 12px; padding: 1px; }
+.bao viewport, .bao list, .hud viewport { background: transparent; padding: 0; }
+.bao list row {
+  background: transparent; padding: 12px 16px; border: 0; border-radius: 0;
+  border-bottom: 1px solid @hairline; transition: background-color 140ms ease-out, box-shadow 200ms ease-out;
+}
+.bao list row:first-child { border-top-left-radius: 10px; border-top-right-radius: 10px; }
+.bao list row:last-child { border-bottom: 0; border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+.bao list row:hover { background: #202023; }
+.bao list row:selected { background: #232326; box-shadow: inset 3px 0 @accent; }
+.bao list row:focus { outline-offset: -1px; outline-width: 1px; outline-color: #52525b; }
+.bao switch {
+  background: #4c4c54; color: transparent; border: 0; border-radius: 20px; padding: 2px;
+  min-width: 40px; min-height: 16px; box-shadow: none;
+  transition: background-color 200ms ease-out;
+}
+.bao switch:checked { background: @accent; }
+.bao switch image { color: transparent; -gtk-icon-shadow: none; }
+.bao switch slider {
+  background: @ink; border: none; border-radius: 20px;
+  min-width: 20px; min-height: 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.24);
+}
+progressbar trough, progressbar progress {
+  background: @edge; border: none; border-radius: 12px; min-height: 6px; box-shadow: none; transition: none;
+}
+progressbar progress { background: @accent; }
+scrollbar, scrollbar trough { background: transparent; border: none; }
+scrollbar slider { background: #505057; min-width: 5px; min-height: 28px; border: none; }
+.hud { background: @canvas; padding: 16px 18px; border: 1px solid #353539; }
+.hud .brand { font-size: 14px; }
+.hud .counter { color: @muted; font-size: 12px; }
+.hud .focus { padding: 12px 14px; background: @surface; border-radius: 10px; border: 1px solid @edge; }
+.hud .heading { font-size: 18px; }
+.hud .detail { color: #d4d4d8; font-size: 13px; }
+.hud .upcoming { color: @muted; font-size: 12px; }
+.hud progressbar trough, .hud progressbar progress { min-height: 4px; }
+.hud .legend label { font-size: 11px; }
+.hud .legend .key { padding: 1px 4px; font-size: 10px; }
+.bao-dialog, .bao-dialog headerbar, .bao-dialog actionbar,
+.bao-dialog placessidebar, .bao-dialog toolbar { background: @canvas; color: @ink; }
+.bao-dialog label, .bao-dialog image { color: @ink; }
+.bao-dialog treeview, .bao-dialog list, .bao-dialog viewport, .bao-dialog textview text {
+  background: @surface; color: @ink;
+}
+.bao-dialog row:hover, .bao-dialog treeview:hover { background: @edge; }
+.bao-dialog row:selected, .bao-dialog treeview:selected, entry selection {
+  background: #8f2020; color: white;
+}
+.bao-dialog button { padding: 4px 8px; }
+.bao-dialog button:checked { background: #353539; }
+"""

@@ -44,7 +44,26 @@ priv extern service Gtk {
     fn button_text(button: u64, text: std.ffi.CStr) = "gtk_button_set_label"
     fn active(button: u64) -> i32 = "gtk_toggle_button_get_active"
     fn set_active(button: u64, active: i32) = "gtk_toggle_button_set_active"
-    fn check() -> u64 = "gtk_check_button_new"
+    fn switch_new() -> u64 = "gtk_switch_new"
+    fn checked(widget: u64) -> i32 = "gtk_switch_get_active"
+    fn set_checked(widget: u64, checked: i32) = "gtk_switch_set_active"
+    fn mnemonic(label: u64, target: u64) = "gtk_label_set_mnemonic_widget"
+    fn valign(widget: u64, align: i32) = "gtk_widget_set_valign"
+    fn halign(widget: u64, align: i32) = "gtk_widget_set_halign"
+    fn request(widget: u64, width: i32, height: i32) = "gtk_widget_set_size_request"
+    fn fixed() -> u64 = "gtk_fixed_new"
+    fn put(parent: u64, child: u64, x: i32, y: i32) = "gtk_fixed_put"
+    fn move_child(parent: u64, child: u64, x: i32, y: i32) = "gtk_fixed_move"
+    fn image(name: std.ffi.CStr, size: i32) -> u64 = "gtk_image_new_from_icon_name"
+    fn button_image(button: u64, image: u64) = "gtk_button_set_image"
+    fn always_image(button: u64, always: i32) = "gtk_button_set_always_show_image"
+    fn hide(widget: u64) = "gtk_widget_hide"
+    fn opacity(widget: u64, value: f64) = "gtk_widget_set_opacity"
+    fn remove_class(style: u64, name: std.ffi.CStr) = "gtk_style_context_remove_class"
+    fn now() -> i64 = "g_get_monotonic_time"
+    fn settings() -> u64 = "gtk_settings_get_default"
+    fn get_setting(settings: u64, name: std.ffi.CStr, mut value: i32, end: u64) = "g_object_get"
+    fn set_setting(settings: u64, name: std.ffi.CStr, value: i32, end: u64) = "g_object_set"
     fn combo() -> u64 = "gtk_combo_box_text_new"
     fn append(combo: u64, text: std.ffi.CStr) = "gtk_combo_box_text_append_text"
     fn clear(combo: u64) = "gtk_combo_box_text_remove_all"
@@ -102,7 +121,9 @@ priv fn choose_path(parent: u64, mode: str, game: str) -> str needs { Gtk, std.m
     let dialog = Gtk.chooser(title, parent, if folder { 2 } else { 0 }, 0)
     defer { Gtk.destroy(dialog) }
     let _ = Gtk.add_button(dialog, c"Cancel", -6)
-    let _ = Gtk.add_button(dialog, if mode == "install" { c"Install" } else { c"Select" }, -3)
+    Gtk.add_class(Gtk.style(dialog), c"bao-dialog")
+    let accept = Gtk.add_button(dialog, if mode == "install" { c"Install" } else { c"Select" }, -3)
+    Gtk.add_class(Gtk.style(accept), c"primary")
     Gtk.default_response(dialog, -3)
     if !folder {
         let filter = Gtk.filter_new()

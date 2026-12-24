@@ -1,37 +1,22 @@
 namespace bao
 
-priv const STYLE: str = """
-window.bao, .hud { background: #13191e; }
-.bao label, .hud label { color: #ebe9e1; font: 15px "Inter", sans-serif; }
-.bao button, .bao combobox { background: #222c35; border: 1px solid #36444f; border-radius: 5px;
-    box-shadow: none; text-shadow: none; color: #eee9dd; padding: 7px 11px; }
-.bao button:hover, .bao row:hover { background: #30414a; }
-.bao button.primary { background: #e4be80; border-color: #e4be80; }
-.bao button.primary label { color: #161d21; font-weight: bold; }
-.bao button:disabled label { color: #81888b; }
-.bao .eyebrow, .hud .eyebrow { font: bold 12px "Inter"; color: #e7bd7e; letter-spacing: 1px; }
-.bao .title, .hud .title { font: bold 21px "Inter"; color: #fff3da; }
-.bao .muted, .hud .muted { color: #a5b6c1; font-size: 13px; }
-.hud .hint { color: #bda786; font-size: 12px; }
-.hud { padding: 17px; border: 1px solid #8b724b; border-top: 3px solid #dfb670; }
-.hud viewport, .bao viewport, .bao list { background: transparent; }
-.hud separator, .bao separator { background: #394049; min-height: 1px; }
-.bao row { padding: 10px; border-bottom: 1px solid #26313b; }
-.bao row:selected { background: #253d40; box-shadow: inset 3px 0 #71c3b0; }
-.bao progressbar progress { background: #71c3b0; border: none; }
-.bao progressbar trough { background: #30414a; border: none; }
-.bao .status { color: #83d6bf; font-size: 13px; }
-"""
+priv const SEGMENT: i32 = 84
 
-@derive(Copy)
 priv struct Panel {
-    window: u64, section: u64, stage: u64, title: u64, detail: u64, scroll: u64, upcoming: u64
+    window: u64, section: u64, stage: u64, title: u64, detail: u64, scroll: u64, upcoming: u64,
+    content: u64, progress: u64, counter: u64
 }
 
 priv struct Manager {
     window: u64, hud: Panel, paste: u64, open: u64, folder: u64, install: u64, toggle: u64,
-    title: u64, sections: u64, stages: u64, count: u64, progress: u64, list: u64, game: u64,
-    status: u64, checks: Vec<u64> = [], marked: Vec<bool> = []
+    title: u64, rail: u64, plate: u64, stages: u64, count: u64, progress: u64, list: u64, game: u64,
+    status: u64, guide: u64, empty: u64, tabs: Vec<u64> = [], checks: Vec<u64> = [], marked: Vec<bool> = [],
+    animation: Animation = Animation {}, selection: motion.Value = motion.rest(0.0)
+}
+
+priv fn styled(widget: u64, style: std.ffi.CStr) -> u64 needs { Gtk } {
+    Gtk.add_class(Gtk.style(widget), style)
+    widget
 }
 
 priv fn label(parent: u64, text: str, style: str, wrap: bool) -> u64 needs { Gtk, std.mem.Arena } {
@@ -49,32 +34,75 @@ priv fn label(parent: u64, text: str, style: str, wrap: bool) -> u64 needs { Gtk
     widget
 }
 
+priv fn action(name: std.ffi.CStr, icon: std.ffi.CStr) -> u64 needs { Gtk } {
+    let button = Gtk.toggle(name)
+    Gtk.button_image(button, Gtk.image(icon, 1))
+    Gtk.always_image(button, 1)
+    button
+}
+
+priv fn brand(parent: u64) needs { Gtk } {
+    Gtk.add(parent, styled(Gtk.label(c"Path of Bao"), c"brand"))
+}
+
+priv fn legend(parent: u64, compact: bool) needs { Gtk } {
+    let line = styled(Gtk.box_new(0, 7), c"legend")
+    Gtk.halign(line, 3)
+    Gtk.add(parent, line)
+    Gtk.add(line, styled(Gtk.label(c"Ctrl + Alt"), c"key"))
+    for (key, name) in [(c"B", c"Overlay"), (c"↑ ↓", c"Item"), (c"← →", c"Section")] {
+        Gtk.add(line, styled(Gtk.label(key), c"key"))
+        Gtk.add(line, Gtk.label(name))
+    }
+    let tail = if compact { styled(Gtk.box_new(0, 7), c"legend") } else { line }
+    if compact {
+        Gtk.halign(tail, 3)
+        Gtk.add(parent, tail)
+    }
+    for (key, name) in [(c"PgUp/Dn", c"Stage"), (c"Enter", c"Check")] {
+        Gtk.add(tail, styled(Gtk.label(key), c"key"))
+        Gtk.add(tail, Gtk.label(name))
+    }
+    if compact {
+        Gtk.add(tail, styled(Gtk.label(c"Home/End"), c"key"))
+        Gtk.add(tail, Gtk.label(c"Scroll"))
+    }
+}
+
 priv fn panel() -> Panel needs { Gtk, std.mem.Arena } {
     let win = Gtk.window(1)
     Gtk.title(win, c"Path of Bao HUD")
     Gtk.accept(win, 0)
     Gtk.above(win, 1)
     Gtk.size(win, 382, -1)
-    let body = Gtk.box_new(1, 8)
-    Gtk.add_class(Gtk.style(body), c"hud")
+    let body = styled(Gtk.box_new(1, 10), c"hud")
     Gtk.add(win, body)
-    let section = label(body, "", "eyebrow", false)
+    let top = Gtk.box_new(0, 8)
+    Gtk.add(body, top)
+    brand(top)
+    Gtk.pack(top, Gtk.box_new(0, 0), 1, 1, 0)
+    let section = Gtk.label(c"")
+    Gtk.add(top, section)
+    let counter = styled(Gtk.label(c""), c"counter")
+    Gtk.add(top, counter)
+    let progress = Gtk.progress()
+    Gtk.add(body, progress)
     let stage = label(body, "", "muted", false)
-    Gtk.add(body, Gtk.separator(0))
-    let title = label(body, "", "title", true)
+    let content = styled(Gtk.box_new(1, 5), c"focus")
+    Gtk.add(body, content)
+    let title = label(content, "", "heading", true)
     Gtk.width(title, 24)
     Gtk.chars(title, 24)
     let scroll = Gtk.scroll(0, 0)
     Gtk.policy(scroll, 2, 3)
     Gtk.max_height(scroll, 248)
-    Gtk.add(body, scroll)
-    let detail = label(scroll, "", "", true)
-    Gtk.width(detail, 38)
-    let upcoming = label(body, "", "muted", false)
+    Gtk.add(content, scroll)
+    let detail = label(scroll, "", "detail", true)
+    Gtk.width(detail, 36)
+    let upcoming = label(body, "", "upcoming", false)
     Gtk.add(body, Gtk.separator(0))
-    let _ = label(body, "CTRL + ALT    B  hide    ↑↓  item    ←→  section", "hint", false)
-    let _ = label(body, "Enter  check    PgUp/Dn  stage    Home/End  scroll", "hint", false)
-    Panel { window: win, section, stage, title, detail, scroll, upcoming }
+    legend(body, true)
+    Panel { window: win, section, stage, title, detail, scroll, upcoming, content, progress, counter }
 }
 
 priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
@@ -82,59 +110,78 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     let _ = Gtk.css_data(css, ctext(STYLE), -1, 0)
     Gtk.apply_css(Gtk.screen(), css, 600)
     Gtk.release(css)
-    // Hold the toplevel object until the event loop observes its close.
     let window = Gtk.retain(Gtk.window(0))
     Gtk.title(window, c"Path of Bao")
-    Gtk.size(window, 800, 690)
+    Gtk.size(window, 820, 720)
     Gtk.add_class(Gtk.style(window), c"bao")
-    let body = Gtk.box_new(1, 14)
-    Gtk.border(body, 24)
+    let body = Gtk.box_new(1, 18)
+    Gtk.border(body, 28)
     Gtk.add(window, body)
-    let _ = label(body, "◆   PATH OF BAO     /     BUILD GUIDE", "eyebrow", false)
-    let inputs = Gtk.box_new(0, 10)
-    Gtk.add(body, inputs)
-    let paste = Gtk.toggle(c"Paste PoB code")
-    let open = Gtk.toggle(c"Open build…")
-    let toggle = Gtk.toggle(c"Show overlay")
-    Gtk.sensitive(toggle, 0)
-    Gtk.add_class(Gtk.style(toggle), c"primary")
-    Gtk.add(inputs, paste)
-    Gtk.add(inputs, open)
-    Gtk.pack(inputs, Gtk.box_new(0, 0), 1, 1, 0)
-    Gtk.add(inputs, toggle)
+    let top = Gtk.box_new(0, 10)
+    Gtk.add(body, top)
+    brand(top)
+    Gtk.pack(top, Gtk.box_new(0, 0), 1, 1, 0)
+    let paste = action(c"Paste PoB code", c"edit-paste-symbolic")
+    let open = action(c"Open build", c"document-open-symbolic")
+    let toggle = styled(action(c"Show overlay", c"view-reveal-symbolic"), c"primary")
+    Gtk.add(top, paste)
+    Gtk.add(top, open)
+    Gtk.add(top, toggle)
     Gtk.add(body, Gtk.separator(0))
-    let title = label(body, "Choose a build to follow", "title", false)
-    let controls = Gtk.box_new(0, 12)
-    Gtk.add(body, controls)
-    let sections = Gtk.combo()
-    let stages = Gtk.combo()
-    Gtk.add(controls, sections)
-    Gtk.pack(controls, stages, 1, 1, 0)
-    let count = Gtk.label(c"0 / 0")
-    Gtk.add(controls, count)
+
+    let empty = Gtk.box_new(1, 12)
+    Gtk.pack(body, empty, 1, 1, 0)
+    Gtk.valign(empty, 3)
+    Gtk.add(empty, styled(Gtk.image(c"view-list-symbolic", 6), c"empty-icon"))
+    Gtk.add(empty, styled(Gtk.label(c"Choose a build to follow"), c"empty-title"))
+    Gtk.add(empty, styled(Gtk.label(c"Paste a Path of Building export or open a .build, .xml or .txt file."), c"muted"))
+    let guide = Gtk.box_new(1, 14)
+    Gtk.pack(body, guide, 1, 1, 0)
+    let head = Gtk.box_new(0, 12)
+    Gtk.add(guide, head)
+    let title = styled(Gtk.label(c""), c"heading")
+    Gtk.ellipsis(title, 3)
+    Gtk.align(title, 0.0)
+    Gtk.pack(head, title, 1, 1, 0)
+    let count = styled(Gtk.label(c""), c"counter")
+    Gtk.add(head, count)
     let progress = Gtk.progress()
-    Gtk.add(body, progress)
-    let scroll = Gtk.scroll(0, 0)
+    Gtk.add(guide, progress)
+    let controls = Gtk.box_new(0, 12)
+    Gtk.add(guide, controls)
+    let rail = styled(Gtk.fixed(), c"segments")
+    let plate = styled(Gtk.box_new(0, 0), c"plate")
+    Gtk.request(plate, SEGMENT, 30)
+    Gtk.put(rail, plate, 0, 0)
+    Gtk.add(controls, rail)
+    Gtk.pack(controls, Gtk.box_new(0, 0), 1, 1, 0)
+    let stages = Gtk.combo()
+    Gtk.tooltip(stages, c"Build stage")
+    Gtk.request(stages, 166, -1)
+    Gtk.add(controls, stages)
+    let scroll = styled(Gtk.scroll(0, 0), c"card")
     Gtk.policy(scroll, 2, 1)
     let list = Gtk.list_new()
     Gtk.add(scroll, list)
-    Gtk.pack(body, scroll, 1, 1, 0)
-    let _ = label(body, "CTRL + ALT     B  toggle     ↑↓  item     ←→  section     PgUp/Dn  stage     Enter  check", "muted", true)
+    Gtk.pack(guide, scroll, 1, 1, 0)
+    legend(guide, false)
     Gtk.add(body, Gtk.separator(0))
-    let files = Gtk.box_new(0, 10)
+    let files = Gtk.box_new(0, 12)
     Gtk.add(body, files)
-    let folder = Gtk.toggle(c"Game folder…")
-    let install = Gtk.toggle(c"Install .build / .filter…")
+    let folder = action(c"Game folder", c"folder-symbolic")
+    let install = action(c"Install .build / .filter", c"document-save-symbolic")
     Gtk.add(files, folder)
-    let game = Gtk.label(c"Choose a game folder")
+    let game = styled(Gtk.label(c"Choose a game folder"), c"game")
     Gtk.width(game, 1)
+    Gtk.align(game, 0.0)
     Gtk.ellipsis(game, 2)
-    Gtk.add_class(Gtk.style(game), c"muted")
     Gtk.pack(files, game, 1, 1, 0)
     Gtk.add(files, install)
-    let status = label(body, "Copy an export code from Path of Building, then choose Paste PoB code.", "status", true)
+    let status = label(body, "Installed files appear in the game. Your progress stays on this device.", "status", true)
     Gtk.show(window)
-    Manager { window, hud: panel(), paste, open, folder, install, toggle, title, sections, stages, count, progress, list, game, status }
+    Gtk.hide(guide)
+    Gtk.sensitive(toggle, 0)
+    Manager { window, hud: panel(), paste, open, folder, install, toggle, title, rail, plate, stages, count, progress, list, game, status, guide, empty }
 }
 
 priv fn render_panel(p: Panel, s: Session, stage: Stage) needs { Gtk, std.mem.Arena } {
@@ -142,14 +189,15 @@ priv fn render_panel(p: Panel, s: Session, stage: Stage) needs { Gtk, std.mem.Ar
     let row = stage.rows[s.row]
     let after = s.row + 1
     let upcoming = if after < stage.rows.len() { "Next    ${stage.rows[after].title}" } else { "End of stage" }
-    Gtk.text(p.section, ctext("◆   PATH OF BAO     /     ${s.record.section}     $after OF ${stage.rows.len()}"))
-    Gtk.text(p.stage, ctext("${stage.title}    ·    ${s.guide.title}"))
+    Gtk.text(p.section, ctext(s.record.section))
+    Gtk.text(p.counter, ctext("$after of ${stage.rows.len()}"))
+    Gtk.text(p.stage, ctext("${s.guide.title}    /    ${stage.title}"))
     Gtk.text(p.title, ctext("$mark${row.title}"))
     Gtk.text(p.detail, ctext(row.detail))
     Gtk.show(p.detail)
     let minimum: i32 = 0
     let natural: i32 = 0
-    Gtk.height(p.detail, 340, mut minimum, mut natural)
+    Gtk.height(p.detail, 310, mut minimum, mut natural)
     Gtk.min_height(p.scroll, std.num.min(248, natural + 4))
     Gtk.scroll_to(Gtk.adjustment(p.scroll), 0.0)
     Gtk.text(p.upcoming, ctext(upcoming))
@@ -157,31 +205,48 @@ priv fn render_panel(p: Panel, s: Session, stage: Stage) needs { Gtk, std.mem.Ar
 }
 
 priv fn rebuild(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
+    Gtk.hide(ui.empty)
     Gtk.sensitive(ui.toggle, 1)
     Gtk.text(ui.title, ctext(s.guide.title))
-    Gtk.clear(ui.sections)
-    for part in s.guide.sections { Gtk.append(ui.sections, ctext(part.title)) }
-    Gtk.choose(ui.sections, s.section.to_i32())
+    Gtk.tooltip(ui.title, ctext(s.guide.title))
+    if ui.tabs.is_empty() {
+        for i in 0..s.guide.sections.len() {
+            let button = Gtk.toggle(ctext(s.guide.sections[i].title))
+            Gtk.request(button, SEGMENT, 30)
+            Gtk.put(ui.rail, button, i.to_i32() * SEGMENT, 0)
+            ui.tabs.push(button)
+        }
+        ui.selection = motion.rest(s.section.to_f32())
+    }
+    for i in 0..ui.tabs.len() { Gtk.set_active(ui.tabs[i], if i == s.section { 1 } else { 0 }) }
+    if ui.animation.reduced { ui.selection = motion.rest(s.section.to_f32()) }
+    else { motion.retarget(mut ui.selection, s.section.to_f32()) }
+    Gtk.move_child(ui.rail, ui.plate, (ui.selection.x * SEGMENT.to_f32()).to_i32(), 0)
     Gtk.clear(ui.stages)
     for stage in s.guide.sections[s.section].stages {
-        let end = stage.title.floor_char_boundary(std.num.min(62, stage.title.len()))
-        Gtk.append(ui.stages, ctext(stage.title[0..end]))
+        let end = stage.title.floor_char_boundary(std.num.min(28, stage.title.len()))
+        let suffix = if end < stage.title.len() { "…" } else { "" }
+        Gtk.append(ui.stages, ctext("${stage.title[0..end]}$suffix"))
     }
     Gtk.choose(ui.stages, s.stage.to_i32())
+    Gtk.tooltip(ui.stages, ctext(s.guide.sections[s.section].stages[s.stage].title))
     while Gtk.row(ui.list, 0) != 0 { Gtk.destroy(Gtk.row(ui.list, 0)) }
     ui.checks.clear()
     for row in s.guide.sections[s.section].stages[s.stage].rows {
-        let line = Gtk.box_new(0, 14)
-        let check = Gtk.check()
+        let line = Gtk.box_new(0, 16)
+        let content = Gtk.box_new(1, 4)
+        Gtk.pack(line, content, 1, 1, 0)
+        let title = label(content, row.title, "row-title", true)
+        if !row.detail.is_empty() { let _ = label(content, row.detail, "muted", true) }
+        let check = Gtk.switch_new()
+        Gtk.valign(check, 3)
+        Gtk.mnemonic(title, check)
         Gtk.add(line, check)
         ui.checks.push(check)
-        let content = Gtk.box_new(1, 5)
-        Gtk.pack(line, content, 1, 1, 0)
-        let _ = label(content, row.title, "", true)
-        if !row.detail.is_empty() { let _ = label(content, row.detail, "muted", true) }
         Gtk.add(ui.list, line)
     }
-    Gtk.show(ui.list)
+    Gtk.show(ui.guide)
+    reveal_section(mut ui.animation)
 }
 
 priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
@@ -192,12 +257,26 @@ priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
         let enabled = done(s, i)
         ui.marked.push(enabled)
         if enabled { checked += 1 }
-        Gtk.set_active(ui.checks[i], if enabled { 1 } else { 0 })
+        Gtk.set_checked(ui.checks[i], if enabled { 1 } else { 0 })
     }
-    Gtk.text(ui.count, ctext("$checked / $total"))
-    Gtk.fraction(ui.progress, checked.to_f64() / total.to_f64())
+    Gtk.text(ui.count, ctext("$checked of $total"))
+    animate_progress(mut ui.animation, checked.to_f64() / total.to_f64())
     let target = Gtk.row(ui.list, s.row.to_i32())
     Gtk.select(ui.list, target)
     Gtk.focus(target)
     render_panel(ui.hud, s, s.guide.sections[s.section].stages[s.stage])
+    if Gtk.visible(ui.hud.window) != 0 { reveal_hud(mut ui.animation) }
+}
+
+priv fn paint_motion(mut ui: Manager, dt: f64) needs { Gtk } {
+    if motion.moving(ui.selection) {
+        let _ = motion.advance(mut ui.selection, motion.SNAP.enter, dt.to_f32(), 0.001)
+        Gtk.move_child(ui.rail, ui.plate, (ui.selection.x * SEGMENT.to_f32() + 0.5).to_i32(), 0)
+    }
+    if advance_animation(mut ui.animation, dt) {
+        Gtk.fraction(ui.progress, progress_value(ui.animation))
+        Gtk.fraction(ui.hud.progress, progress_value(ui.animation))
+        Gtk.opacity(ui.list, section_opacity(ui.animation))
+        Gtk.opacity(ui.hud.content, hud_opacity(ui.animation))
+    }
 }
