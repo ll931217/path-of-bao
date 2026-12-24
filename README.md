@@ -1,20 +1,20 @@
 # Path of Bao
 
-Follow a Path of Building guide in a click-through GTK overlay on Linux with i3 and X11. A small [Blood](https://github.com/anomalyco/blood) program decodes export codes locally. Python handles the XML, planner files, GTK controls and X11 shortcuts. The overlay never reads game memory or sends game input.
+Follow a Path of Building guide in a click-through GTK overlay on Linux with i3 and X11. The application and its tests are written in [Blood](https://github.com/anomalyco/blood). One native executable decodes guides locally, manages files and calls GTK3, Xlib and XCB directly. The overlay never reads game memory or sends game input.
 
 ## Run
 
-On Arch, install `clang`, `gtk3`, `python`, `python-gobject` and `python-xlib`. Install [Blood](https://github.com/anomalyco/blood#get-started) and ensure `blood` is on PATH. The manifest pins 0.0.22.
+On Arch, install `clang`, `gtk3`, `libx11`, `libxcb` and `libxext`. Install [Blood](https://github.com/anomalyco/blood#get-started) and ensure `blood` is on PATH. The manifest pins 0.0.22.
 
 ```sh
-blood build -o bao-decode
-./overlay.py --fetch-tree
-./overlay.py
+blood build -o path-of-bao
+./path-of-bao --fetch-tree
+./path-of-bao
 ```
 
-The optional second command downloads the [PoB2 1.0 passive tree](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/1_0/tree.json), verifies its digest and caches node names. Other tree versions, PoE1 and unknown nodes show IDs. All other functions work offline.
+The optional second command uses `curl` to download the [PoB2 1.0 passive tree](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/1_0/tree.json), verify the download with Blood and cache node names. Other tree versions, PoE1 and unknown nodes show IDs. All other functions work offline.
 
-Open the manager on a separate workspace or monitor and leave it running. Paste the **export code** from Path of Building and press Enter. Long or multiline pastes import immediately. Links require the underlying code. **Open build** also accepts local XML, text codes and PoE2 planner files. To start with a specific guide, use `./overlay.py --hud "/path/to/guide.build"`.
+Open the manager on a separate workspace or monitor and leave it running. Copy the export code from Path of Building and click **Paste PoB code**. This also accepts long or multiline exports. Links require the underlying code. **Open build** also accepts local XML, text codes and PoE2 planner files. To start with a specific guide, use `./path-of-bao --hud "/path/to/guide.build"`.
 
 Switch to the game and press **Ctrl+Alt+B**. The overlay appears on the visible game's monitor or at the right of the primary display if the game isn't visible. Toggle again to reposition after changing monitors. Only run one instance at a time.
 
@@ -43,10 +43,8 @@ Existing files are never replaced. Rename a new file to keep both versions. The 
 ## Verify
 
 ```sh
-blood test && blood check && blood lint && blood build -o bao-decode
-ruff check && ruff format --check
-uvx mypy --check-untyped-defs --ignore-missing-imports .
-BAO_TEST_X11=1 xvfb-run -a python -m unittest
+blood check && blood lint && blood build -o path-of-bao
+BAO_TEST_X11=1 xvfb-run -a blood test --engine native
 ```
 
-The X11 test uses an isolated display and temporary settings. It checks the popup input region, clipboard import, navigation and both file destinations.
+The desktop test needs a disposable X11 display. It takes the clipboard and grabs shortcuts to verify import, progress and click-through behavior. Installation tests use temporary game folders. A plain `blood test` runs without accessing your desktop.

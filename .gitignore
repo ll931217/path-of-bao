@@ -1,4 +1,2 @@
 .blood/
-/bao-decode
-__pycache__/
-.*_cache/
+/path-of-bao
