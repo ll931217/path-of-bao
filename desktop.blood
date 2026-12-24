@@ -149,6 +149,7 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
 
 priv fn run_desktop(path: str, hud: bool) -> u8
     needs { Gtk, X11, std.Unsafe, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    provide { std.mem.Arena } { load_fonts() }
     Gtk.backends(c"x11")
     if Gtk.init(0, 0) == 0 {
         std.sys.Stdio.eprintln("Path of Bao needs an X11 display.")

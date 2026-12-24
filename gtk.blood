@@ -2,6 +2,8 @@ namespace bao
 
 // GTK3 on 64-bit Linux. Widget handles are borrowed from their parent container.
 priv extern service Gtk {
+    fn font_config() -> u64 = "FcConfigGetCurrent"
+    fn add_font(config: u64, file: std.ffi.CStr) -> i32 = "FcConfigAppFontAddFile"
     fn backends(name: std.ffi.CStr) = "gdk_set_allowed_backends"
     fn init(argc: u64, argv: u64) -> i32 = "gtk_init_check"
     fn pending() -> i32 = "gtk_events_pending"
@@ -107,6 +109,18 @@ priv extern service Gtk {
 
 priv fn ctext(s: str) -> std.ffi.CStr needs { std.mem.Arena } {
     std.ffi.CStr.from_str(s) ?? c"Invalid text"
+}
+
+// Register the bundled faces only for this process, before GTK initializes Pango.
+priv fn load_fonts() needs { Gtk, std.sys.Env, std.mem.Arena } {
+    let root = data_dir("XDG_DATA_HOME", ".local/share")
+    if root.is_empty() { return }
+    let config = Gtk.font_config()
+    if config == 0 { return }
+    let dir = std.path.join(root, "path-of-bao/fonts")
+    for name in ["anton.ttf", "openmono-kinky-400.ttf", "openmono-brand-700.ttf"] {
+        let _ = Gtk.add_font(config, ctext(std.path.join(dir, name)))
+    }
 }
 
 priv fn owned_text(value: Option<std.ffi.CStr>) -> str needs { Gtk } {

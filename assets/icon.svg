@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 64 64">
   <title>Path of Bao</title>
-  <path fill="#dc2626" d="M29 4q3-5 6 0l16 25a22 22 0 1 1-38 0Z"/>
-  <path fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" d="m21 39 7 7 15-16"/>
+  <rect width="64" height="64" rx="14" fill="#0a0a0a"/>
+  <path fill="#dc1f3a" d="M30 7Q32 3.6 34 7L48 31A18.5 18.5 0 1 1 16 31Z"/>
+  <path fill="#0a0a0a" d="M32 22C44 32 22 33 35 39C47 44 43 52 36 61H22C43 42 20 47 25 36C27 31 38 31 32 22Z"/>
 </svg>
