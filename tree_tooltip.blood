@@ -1,0 +1,166 @@
+namespace bao
+
+// One hit map for the drawn nodes. Only planned nodes need GTK buttons.
+priv struct TreeHover {
+    dots: Map<str, Dot> = Map.new(),
+    current: str = "", layer: u64 = 0, due: i64 = 0,
+    pending: bool = false,
+    x: i32 = 0, y: i32 = 0,
+}
+
+priv fn nearest_node(hover: TreeHover) -> str {
+    let result = ""
+    let best: i32 = 1000
+    for id in hover.dots.keys_view() {
+        let d = hover.dots.get(id) ?? continue
+        let dx = d.x - hover.x
+        let dy = d.y - hover.y
+        let distance = dx * dx + dy * dy
+        let reach = d.radius + 3
+        if distance < best && distance <= reach * reach {
+            best = distance
+            result = id.clone()
+        }
+    }
+    result
+}
+
+priv fn tip_escape(value: str) -> str {
+    value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+priv fn passive_tooltip(point: TreePoint, base: str, path: Route, rows: Vec<Row>) -> str {
+    let index = path.plan.get(point.id) ?? rows.len()
+    let planned = index < rows.len()
+    let title = point.name.clone()
+    let effects = point.effects.clone()
+    for variant in point.variants {
+        if variant.base == base || (planned && !variant.id.is_empty() && rows[index].node == variant.id) {
+            title = variant.name.clone()
+            if !variant.effects.is_empty() { effects = variant.effects.clone() }
+            break
+        }
+    }
+    let kind = if point.start { "START" } else if point.keystone { "KEYSTONE" }
+        else if point.notable { "NOTABLE" } else { "PASSIVE" }
+    if point.ascendancy { kind = "ASCENDANCY · $kind" }
+    if point.start && !point.classes.is_empty() {
+        title = if point.classes.contains(base) { base.clone() } else { std.text.join(point.classes, " / ") }
+    }
+    let state = if path.lit.contains(point.id) { "TAKEN" } else if planned { "PLANNED" } else { "OUTSIDE BUILD" }
+    if point.start { state = "" }
+    let note = ""
+    if planned && !point.start {
+        let row = rows[index]
+        if index.to_i32() == path.next || index.to_i32() == path.ascend { state = "NEXT POINT" }
+        if row.detail.starts_with("Refund") { state = if path.checked[index] { "REFUNDED" } else { "REFUND" } }
+        if row.detail.starts_with("Reassign") { state = if path.checked[index] { "REASSIGNED" } else { "REASSIGN" } }
+        let end = row.detail.find(" · #") ?? row.detail.len()
+        if end < row.detail.len() {
+            if row.detail.contains("Weapon set") { note = row.detail[0..end].clone() }
+        } else if !row.node.is_empty() && row.detail.contains(row.node) {
+            let first = row.detail.find(row.node) ?? 0
+            let prefix = row.detail[0..first].trim()
+            let rest = row.detail[first + row.node.len()..row.detail.len()].trim()
+            let metadata = if prefix.ends_with(" ·") { prefix[0..prefix.len() - " ·".len()].clone() } else { prefix.clone() }
+            note = if rest.starts_with("· ") { combine(metadata, " · ", rest["· ".len()..rest.len()].clone()) } else { combine(metadata, "\n", rest) }
+        }
+    }
+    let stamp = combine(kind, "   ·   ", state)
+    let header = "<span foreground='#ff5267' size='small'><b>$stamp</b></span>\n<b>${tip_escape(title)}</b>"
+    let body = combine(header, "\n", tip_escape(effects))
+    if note.is_empty() { return body }
+    "$body\n<span foreground='#bdbdbd'>${tip_escape(short_text(note, 240))}</span>"
+}
+
+priv fn dismiss_hover(mut hover: TreeHover) needs { Gtk } {
+    if hover.layer != 0 { Gtk.destroy(hover.layer) }
+    hover.layer = 0
+    hover.current = ""
+    hover.pending = false
+    hover.due = 0
+}
+
+priv fn update_hover(mut t: TreeView, s: Session, rows: Vec<Row>) needs { Gtk, std.mem.Arena } {
+    if t.hover.pending {
+        t.hover.pending = false
+        let id = nearest_node(t.hover)
+        if id != t.hover.current {
+            dismiss_hover(mut t.hover)
+            if id.is_empty() { return }
+            t.hover.current = move id
+            t.hover.due = Gtk.now() + 145000
+        }
+    }
+    if t.hover.due == 0 || Gtk.now() < t.hover.due { return }
+    t.hover.due = 0
+    let .Some(point) = s.tree.lookup(t.hover.current) else { return }
+    let d = t.hover.dots.get(t.hover.current) ?? return
+    let box = styled(Gtk.box_new(1, 0), c"hud")
+    let title = label(box, "", "", true)
+    Gtk.width(title, std.num.clamp((t.width - 80) / 14, 24, 52))
+    Gtk.markup(title, ctext(passive_tooltip(point, s.guide.base, t.path, rows)))
+    Gtk.show(box)
+    let minimum: i32 = 0
+    let width: i32 = 0
+    let height: i32 = 0
+    Gtk.preferred_width(box, mut minimum, mut width)
+    Gtk.height(box, width, mut minimum, mut height)
+    Gtk.request(box, width, height)
+    let offset = d.radius + 15
+    let x = if d.x + offset + width < t.width { d.x + offset } else { d.x - offset - width }
+    let y = std.num.clamp(d.y - height / 2, 0, std.num.max(0, t.height - height))
+    let layer = Gtk.fixed()
+    Gtk.layer(t.layer, layer)
+    Gtk.pass_through(t.layer, layer, 1)
+    Gtk.put(layer, box, std.num.max(0, x), y)
+    Gtk.show(layer)
+    t.hover.layer = layer
+}
+
+test "hover uses the nearest node and escapes class-specific passive text" {
+    let hover = TreeHover { x: 30, y: 8 }
+    hover.dots.insert("a", Dot { x: 26, y: 8, radius: 3, lit: false, planned: true })
+    hover.dots.insert("b", Dot { x: 31, y: 9, radius: 1, lit: false, planned: false })
+    assert nearest_node(hover) == "b"
+    hover.x = 50
+    assert nearest_node(hover).is_empty()
+    let point = TreePoint { id: "a", name: "Area", effects: "Default", variants: [
+        PassiveVariant { id: "7", base: "Druid", name: "Attack & Spell", effects: "+10% damage" }
+    ] }
+    let path = Route { next: 0, checked: [false] }
+    let rows: Vec<Row> = [Row { title: "Attack", node: "a", detail: "a\n<guide>" }]
+    assert passive_tooltip(point, "Witch", path, rows).contains("OUTSIDE BUILD")
+    path.plan.insert("a", 0)
+    let text = passive_tooltip(point, "Druid", path, rows)
+    assert text.contains("Attack &amp; Spell") && text.contains("+10% damage")
+    assert text.contains("NEXT POINT") && text.contains("&lt;guide&gt;") && !text.contains("Default")
+}
+
+test "hover shows an unplanned passive after its delay and clears on empty space" {
+    provide { std.sys.Host, Gtk, std.mem.Arena } {
+        if (std.sys.Env.var("BAO_TEST_X11") ?? "") != "1" { return }
+        Gtk.backends(c"x11")
+        assert Gtk.init(0, 0) != 0
+        let window = Gtk.window(0)
+        defer { Gtk.destroy(window) }
+        let s = Session { saved: Saved {} }
+        s.tree.insert("a", TreePoint { id: "a", name: "Speed", effects: "5% increased Attack Speed" })
+        let t = TreeView { width: 700, height: 200, layer: Gtk.overlay() }
+        Gtk.add(window, t.layer)
+        Gtk.add(t.layer, Gtk.box_new(1, 0))
+        t.hover.dots.insert("a", Dot { x: 680, y: 180, radius: 4, lit: false, planned: false })
+        t.hover.x = 681
+        t.hover.y = 182
+        t.hover.pending = true
+        update_hover(mut t, s, [])
+        assert t.hover.current == "a" && t.hover.due > 0
+        t.hover.due = 1
+        update_hover(mut t, s, [])
+        assert t.hover.layer != 0 && Gtk.visible(t.hover.layer) != 0
+        t.hover.x = 200
+        t.hover.pending = true
+        update_hover(mut t, s, [])
+        assert t.hover.layer == 0 && t.hover.current.is_empty()
+    }
+}

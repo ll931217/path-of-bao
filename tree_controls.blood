@@ -9,14 +9,13 @@ priv struct TreeControls {
 
 priv fn controls(canvas: u64, lower: u64) -> TreeControls needs { Gtk } {
     // Pointer motion, primary button and both forms of scrolling.
-    Gtk.events(canvas, 4 + 256 + 512 + 2097152 + 8388608)
+    Gtk.events(canvas, 4 + 256 + 512 + 4096 + 8192 + 2097152 + 8388608)
     let minus = Gtk.toggle(c"−")
     let plus = Gtk.toggle(c"+")
     let center = Gtk.toggle(c"CENTER")
     Gtk.tooltip(minus, c"Zoom out")
     Gtk.tooltip(plus, c"Zoom in")
     Gtk.tooltip(center, c"Return to the selected node")
-    Gtk.tooltip(canvas, c"Scroll to zoom · Drag to pan")
     for button in [minus, plus, center] { Gtk.add(lower, button) }
     TreeControls { minus, plus, center }
 }
@@ -68,6 +67,19 @@ priv fn tree_event(mut t: TreeView, event: u64, kind: i32) -> bool needs { Gtk }
     }
     let widget = Gtk.event_widget(event)
     if widget == 0 { return false }
+    let inside = widget == t.canvas || Gtk.within(widget, t.canvas) != 0
+    if kind == 4 || kind == 31 { dismiss_hover(mut t.hover) }
+    if (kind == 3 || kind == 10 || kind == 11) && !t.controls.dragging && inside {
+        let ox: i32 = 0
+        let oy: i32 = 0
+        let _ = Gtk.origin(Gtk.widget_window(t.canvas), mut ox, mut oy)
+        t.hover.x = x.to_i32() - ox
+        t.hover.y = y.to_i32() - oy
+        if t.hover.x < 0 || t.hover.y < 0 || t.hover.x >= t.width || t.hover.y >= t.height {
+            dismiss_hover(mut t.hover)
+        } else { t.hover.pending = true }
+        return false
+    }
     if kind == 4 && widget == t.canvas {
         let button: u32 = 0
         if Gtk.event_button(event, mut button) == 0 || button != 1 { return false }
@@ -76,7 +88,7 @@ priv fn tree_event(mut t: TreeView, event: u64, kind: i32) -> bool needs { Gtk }
         t.controls.last_y = y
         return true
     }
-    if kind != 31 || (widget != t.canvas && Gtk.within(widget, t.canvas) == 0) { return false }
+    if kind != 31 || !inside { return false }
     let ox: i32 = 0
     let oy: i32 = 0
     let _ = Gtk.origin(Gtk.widget_window(t.canvas), mut ox, mut oy)
@@ -103,7 +115,7 @@ priv fn pump_events(mut ui: Manager) needs { Gtk } {
         }
         let kind = Gtk.event_type(event)
         let handled = false
-        if kind == 3 || kind == 4 || kind == 7 || kind == 31 {
+        if kind == 3 || kind == 4 || kind == 7 || kind == 10 || kind == 11 || kind == 31 {
             for i in 0..ui.panes.len() {
                 if ui.panes[i].tree.canvas != 0 {
                     handled = tree_event(mut ui.panes[i].tree, event, kind)

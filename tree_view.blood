@@ -1,6 +1,7 @@
 namespace bao
 
 priv struct TreeView {
+    hover: TreeHover = TreeHover {},
     controls: TreeControls = TreeControls {},
     layer: u64 = 0, canvas: u64 = 0, drawing: u64 = 0, scroll: u64 = 0,
     cue: u64 = 0, name: u64 = 0, tip: u64 = 0, mark: u64 = 0, undo: u64 = 0,
@@ -220,10 +221,11 @@ priv fn tree_picture(t: TreeView, s: Session, id: str, asc: bool, mut dots: Map<
 
 priv fn paint_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gtk, std.mem.Arena } {
     if (Gtk.active(t.show_list) != 0) != (Gtk.visible(t.scroll) != 0) { tree_mode(t) }
-    if Gtk.visible(t.canvas) == 0 { return }
+    if Gtk.visible(t.canvas) == 0 { dismiss_hover(mut t.hover); return }
     let w = Gtk.allocated_w(t.canvas)
     let h = Gtk.allocated_h(t.canvas)
     handle_controls(mut t)
+    update_hover(mut t, s, s.guide.sections[i].stages[stage].rows)
     let overview = Gtk.active(t.zoom) != 0
     if w < 100 || h < 100 || (!t.controls.dirty && w == t.width && h == t.height && overview == t.overview) { return }
     t.width = w
@@ -256,7 +258,7 @@ priv fn paint_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gtk,
         let button = styled(Gtk.dot(), c"dot")
         let r = d.radius + if full { 1 } else { 4 }
         Gtk.request(button, 2 * r, 2 * r)
-        Gtk.tooltip(button, ctext("${rows[row].title}\n${rows[row].detail}"))
+        Gtk.events(button, 4 + 4096 + 8192)
         Gtk.put(t.drawing, button, d.x - r, d.y - r)
         t.hit.push((button, row))
     }
@@ -283,5 +285,7 @@ priv fn paint_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gtk,
             Gtk.put(t.drawing, caption, d.x - half, y)
         }
     }
+    dismiss_hover(mut t.hover)
+    t.hover = TreeHover { dots: move dots }
     Gtk.show(t.drawing)
 }
