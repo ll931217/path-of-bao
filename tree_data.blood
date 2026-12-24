@@ -1,9 +1,16 @@
 namespace bao
 
 @derive(std.Json)
+pub struct PassiveVariant {
+    pub base: str, pub id: str, pub name: str, pub effects: str,
+}
+
+@derive(std.Json)
 pub struct TreePoint {
     pub id: str = "",
     pub name: str = "",
+    pub effects: str = "",
+    pub variants: Vec<PassiveVariant> = [],
     pub x: f64 = 0.0,
     pub y: f64 = 0.0,
     pub links: Vec<str> = [],
@@ -30,6 +37,7 @@ priv struct TreeConnection { id: u64 }
 priv struct TreeNode {
     name: str,
     stringId: str = "",
+    stats: Vec<str> = [],
     group: u64 = 0,
     orbit: u64 = 0,
     orbitIndex: u64 = 0,
@@ -60,20 +68,27 @@ priv fn connect(mut edges: Map<str, Vec<str>>, from: str, to: str) {
     }
 }
 
-priv fn class_names(mut index: TreeIndex, cursor: std.json.Cursor, key: str, alias: str, prefix: str) fails { std.json.Bad, std.Malformed } {
-    let .Some(options) = cursor.get_field("options")? else { return }
-    if !(options.kind()? is .Object) { return }
+priv fn class_names(mut index: TreeIndex, cursor: std.json.Cursor, key: str, alias: str, prefix: str)
+    -> Vec<PassiveVariant> fails { std.json.Bad, std.Malformed } {
+    let variants: Vec<PassiveVariant> = []
+    let .Some(options) = cursor.get_field("options")? else { return variants }
+    if !(options.kind()? is .Object) { return variants }
     while options.next_field()? is .Some(option) {
         if !(option.value.kind()? is .Object) { continue }
         let .Some(name) = option.value.opt_str("name")? else { continue }
         let base = std.text.from_utf8_slice(option.key_raw)?
         index.names.insert("$key/$base", name.clone())
         if !alias.is_empty() { index.names.insert("$alias/$base", name.clone()) }
+        let variant_id = ""
         if option.value.opt_u64("id")? is .Some(id) {
-            index.graph.aliases.insert("$prefix$id", key.clone())
-            index.names.insert("$prefix$id", name.clone())
+            variant_id = "$prefix$id"
+            index.graph.aliases.insert(variant_id.clone(), key.clone())
+            index.names.insert(variant_id.clone(), name.clone())
         }
+        let stats: Vec<str> = if option.value.get_field("stats")? is .Some(values) { values.decode()? } else { [] }
+        variants.push(PassiveVariant { base: base.clone(), id: move variant_id, name: name.clone(), effects: std.text.join(stats, "\n") })
     }
+    variants
 }
 
 // The pinned PoB2 JSON uses one-based groups and zero-based orbit tables.
@@ -96,7 +111,7 @@ priv fn index_tree(mut index: TreeIndex, text: str, prefix: str) -> bool fails {
             index.names.insert(node.stringId.clone(), node.name.clone())
             index.graph.aliases.insert(node.stringId.clone(), key.clone())
         }
-        class_names(mut index, field.value, key, node.stringId, prefix)?
+        let variants = class_names(mut index, field.value, key, node.stringId, prefix)?
         if node.group == 0 || node.group > groups.len() { continue }
         let .Some(group) = groups[node.group - 1] else { continue }
         if node.orbit >= orbits.orbitRadii.len() || node.orbit >= orbits.orbitAnglesByOrbit.len() { continue }
@@ -105,7 +120,7 @@ priv fn index_tree(mut index: TreeIndex, text: str, prefix: str) -> bool fails {
         let angle = angles[node.orbitIndex]
         let radius = orbits.orbitRadii[node.orbit]
         let point = TreePoint {
-            id: key.clone(), name: node.name.clone(),
+            id: key.clone(), name: node.name.clone(), variants: move variants, effects: std.text.join(node.stats, "\n"),
             x: group.x + std.f64.sin(angle) * radius,
             y: group.y - std.f64.cos(angle) * radius,
             notable: node.isNotable, keystone: node.isKeystone,
@@ -155,8 +170,8 @@ test "passive cache round-trips real orbit positions, aliases, class variants an
                  "nodes":{
                    "12":{"name":"Start","group":2,"classesStart":["Druid"],"connections":[{"id":13}]},
                    "13":{"name":"Attack","stringId":"attack","group":2,"orbit":1,"orbitIndex":1,
-                         "isNotable":true,"connections":[{"id":12},{"id":999}],
-                         "options":{"Druid":{"id":23,"name":"Spell"}}}}}
+                         "isNotable":true,"stats":["Attack damage"],"connections":[{"id":12},{"id":999}],
+                         "options":{"Druid":{"id":23,"name":"Spell","stats":["Spell damage","Cast speed"]}}}}}
                 """
             let old = """
                 {"groups":[{"x":1,"y":2}],"constants":{"orbitRadii":[0],"orbitAnglesByOrbit":[[0]]},
@@ -166,6 +181,8 @@ test "passive cache round-trips real orbit positions, aliases, class variants an
             let graph = read_tree()
             let point = graph.get("attack")?
             assert point.id == "13" && point.notable
+            assert point.effects == "Attack damage" && point.variants[0].base == "Druid"
+            assert graph.get("23")?.variants[0].effects == "Spell damage\nCast speed"
             assert point.x > 24.99 && point.x < 25.01 && point.y > 39.99 && point.y < 40.01
             assert point.links.len() == 1 && point.links[0] == "12"
             assert graph.get("12")?.start && graph.get("12")?.links[0] == "13"
