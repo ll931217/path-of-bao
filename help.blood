@@ -29,9 +29,9 @@ priv fn help_menu() -> u64 needs { Gtk, std.mem.Arena } {
         "Check stage and game folder. Show the tree start and press Ctrl+Alt+G, or fix checks in List.")
     Gtk.add(body, Gtk.separator(0))
     help_topic(body, "PANEL SCANS",
-        "C · Character     G · Skills     P · Passives\nHover a support gem and press Ctrl+Alt+G to scan it.")
+        "C · Character     G · Skills     P · Passives\nAfter G finds skills, click or drag gems in Skills to rescan.")
     help_topic(body, "GEM CHANGES",
-        "G compares visible skills. The log lacks reliable gem swap events. Use Link Gems and refresh the same export.")
+        "Keep Skills open. Press Ctrl+Alt+G after switching windows or to read a support tooltip. Scans show visible names. Use Link Gems and refresh the export to confirm swaps.")
     help_topic(body, "MANUAL CONTROLS",
         "Ctrl+Alt+B toggles the overlay. Ctrl+Alt+Enter checks or unchecks the selected point in Passives.")
     Gtk.show(scroll)

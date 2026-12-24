@@ -24,6 +24,14 @@ test "match visible gem titles, ignore descriptions and avoid ambiguous or tier 
     assert scan_rows(catalog, "Lightning Rot\nAre", "").is_empty()
 }
 
+test "support tooltip OCR corrects only separate Roman tier strokes" {
+    let catalog = Map.new<str, Row>()
+    catalog.insert("chainii", Row { title: "Chain II", detail: "Support gem" })
+    let rows = scan_rows(catalog, "", "Chain Il\nChain lI\nChain ll")
+    assert rows.len() == 1 && rows[0].title == "Chain" && rows[0].detail == "Support gem"
+    assert scan_rows(catalog, "", "ChainIl\nChaln II\nChain Ill\nChain IV").is_empty()
+}
+
 test "a partial scan stays separate from the export and belongs to one character" {
     provide { std.sys.Host } {
         let s = Session { saved: Saved {} }

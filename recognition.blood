@@ -93,6 +93,21 @@ priv fn untiered(move row: Row) -> Row {
     move row
 }
 
+// Tesseract sometimes reads a Roman I as a lowercase L. Only correct a
+// separate tier suffix. The whole title must still match a catalog entry.
+priv fn support_key(label: str) -> str {
+    let words = label.split(" ")
+    if words.len() < 2 { return scan_label(label) }
+    let suffix = words[words.len() - 1]
+    if suffix.len() <= 3 && suffix.contains("l") {
+        let tier = suffix.replace("l", "i")
+        if tier == "i" || tier == "ii" || tier == "iii" || tier == "iv" {
+            return "${scan_label(label[0..label.len() - suffix.len()])}$tier"
+        }
+    }
+    scan_label(label)
+}
+
 priv fn scan_rows(catalog: Map<str, Row>, skills: str, tooltip: str) -> Vec<Row> {
     let rows: Vec<Row> = []
     let used: Set<str> = Set.new()
@@ -101,7 +116,7 @@ priv fn scan_rows(catalog: Map<str, Row>, skills: str, tooltip: str) -> Vec<Row>
             if line.len() > 80 || rows.len() >= 24 { continue }
             let label = std.text.ascii_lower_str(line)
             let end = label.find(" level") ?? label.len()
-            let key = scan_label(label[0..end])
+            let key = if support { support_key(label[0..end].trim()) } else { scan_label(label[0..end]) }
             if key.len() < 3 { continue }
             let .Some(row) = scan_match(catalog, key, support) else { continue }
             let visible = untiered(row.clone())

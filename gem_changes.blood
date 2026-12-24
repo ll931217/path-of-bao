@@ -40,10 +40,20 @@ priv fn scan_changes(saved: Saved, rows: Vec<Row>) -> str {
     // A single tooltip does not tell us whether another support is equipped.
     let before: Vec<str> = []
     let after: Vec<str> = []
-    for row in old { if row.detail == "Skill" { before.push(row.title.clone()) } }
-    for row in rows { if row.detail == "Skill" { after.push(row.title.clone()) } }
-    if before.is_empty() || after.is_empty() { return "" }
-    gem_changes(before, after, true)
+    let prior_supports: Vec<str> = []
+    let supports: Vec<str> = []
+    for row in old {
+        if row.detail == "Skill" { before.push(row.title.clone()) }
+        if row.detail == "Support gem" { prior_supports.push(row.title.clone()) }
+    }
+    for row in rows {
+        if row.detail == "Skill" { after.push(row.title.clone()) }
+        if row.detail == "Support gem" { supports.push(row.title.clone()) }
+    }
+    let skills = if before.is_empty() || after.is_empty() { "" } else { gem_changes(before, after, true) }
+    let shown = extra_gems(supports, prior_supports)
+    if shown.is_empty() { return skills }
+    combine(skills, "   /   ", "Support visible · $shown")
 }
 
 priv fn report_gems(ui: Manager, who: str, changes: str) needs { Gtk, std.mem.Arena } {
@@ -81,6 +91,11 @@ test "scans compare visible skills without treating lost tooltips as gem removal
     let tooltip = Row { title: "Rage", detail: "Support gem" }
     let arc = Row { title: "Arc", detail: "Skill" }
     s.scans.insert("Hero", [arc.clone(), tooltip.clone()])
+    let chain = Row { title: "Chain", detail: "Support gem" }
+    assert scan_changes(s, [arc.clone(), chain.clone()]) == "Support visible · Chain"
+    assert changed_panel(s, [arc.clone(), chain.clone()])
+    assert !changed_panel(s, [arc.clone()])
+    assert !changed_panel(s, [arc.clone(), tooltip.clone()])
     assert scan_changes(s, [arc.clone()]).is_empty()
     assert scan_changes(s, [tooltip.clone()]).is_empty()
     assert scan_changes(s, [Row { title: "Spark", detail: "Skill" }]) == "Newly visible · Spark   /   Out of view · Arc"
