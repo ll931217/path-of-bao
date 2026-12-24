@@ -1,0 +1,38 @@
+namespace bao
+
+priv fn help_topic(body: u64, title: str, instructions: str) needs { Gtk, std.mem.Arena } {
+    let group = Gtk.box_new(1, 5)
+    Gtk.add(body, group)
+    let _ = label(group, title, "cue", false)
+    let _ = label(group, instructions, "", true)
+}
+
+// A native popover keeps the normal event loop, including the log reader, running.
+priv fn help_menu() -> u64 needs { Gtk, std.mem.Arena } {
+    let button = Gtk.menu_button()
+    Gtk.button_text(button, c"HELP")
+    Gtk.valign(button, 3)
+    let menu = styled(Gtk.popover(button), c"bao-help")
+    let scroll = Gtk.scroll(0, 0)
+    Gtk.policy(scroll, 2, 1)
+    Gtk.request(scroll, 550, 584)
+    Gtk.add(menu, scroll)
+    let body = styled(Gtk.box_new(1, 15), c"bao")
+    Gtk.border(body, 18)
+    Gtk.add(scroll, body)
+    let _ = label(body, "Follow your build", "heading", false)
+    help_topic(body, "01   CONFIRM YOUR CHARACTER",
+        "Select your character and build, then turn on Follow. After login, press C in game to scan Character or select your name here.")
+    help_topic(body, "02   SPEND POINTS IN GAME",
+        "Keep the tree open. Follow checks Client.txt twice a second for allocations and refunds in this stage. The red ring marks your next reachable point.")
+    help_topic(body, "03   IF A POINT IS MISSING",
+        "Check your character, stage and game folder. For earlier points, show the portrait and connected nodes, then press Ctrl+Alt+G. Correct individual checks in List.")
+    Gtk.add(body, Gtk.separator(0))
+    help_topic(body, "PANEL SCANS",
+        "With Follow on, C scans Character, G scans Skills and P scans Passives once per press. Hover a support gem and press Ctrl+Alt+G to read its tooltip.")
+    help_topic(body, "MANUAL CONTROLS",
+        "Ctrl+Alt+B toggles the overlay. With Passives focused, Ctrl+Alt+Enter toggles the selected point. Turn off Follow to track progress manually.")
+    Gtk.show(scroll)
+    Gtk.set_popover(button, menu)
+    button
+}

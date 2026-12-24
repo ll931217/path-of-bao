@@ -75,6 +75,7 @@ button:disabled, button.primary:disabled { opacity: 0.42; }
 .bao combobox button:hover { background: @surface; }
 .bao combobox arrow { color: @muted; min-width: 14px; }
 menu, popover { background: @surface; border: 1px solid @edge; padding: 4px; }
+popover.bao-help { border-radius: 2px; }
 menuitem { color: @ink; padding: 7px; }
 menuitem:hover, menuitem:selected { background: @edge; }
 separator { background: @edge; min-height: 1px; }

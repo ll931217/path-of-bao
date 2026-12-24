@@ -20,7 +20,7 @@ The app loads Anton and OpenMono privately from the data directory and falls bac
 
 Run `--fetch-tree` once, including when upgrading from an older names-only cache. It uses `curl` to download the pinned [PoB2 1.0](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/1_0/tree.json) and [0.4](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/0_4/tree.json) trees, verifies their hashes and caches names, positions and connections. Unsupported versions, PoE1 and unmapped nodes remain available in **List**. Run `--fetch-gems` once to verify and cache the [PoB2 1.0 gem names](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/Data/Gems.lua) for skill scans. All downloads are pinned and hash-checked. Scanning and following characters work offline.
 
-Open the manager on a separate workspace or monitor and leave it running. Copy the export code from Path of Building and click **Paste PoB code**. This also accepts long or multiline exports. Links require the underlying code. **Open build** also accepts local XML, text codes and PoE2 planner files. To start with a specific guide, use `./path-of-bao --hud "/path/to/guide.build"`.
+Open the manager on a separate workspace or monitor and leave it running. Choose **Help** in the top bar for the in-app guide to Follow, passive tracking, scans and shortcuts. Press **Esc** or click outside the menu to close it. Copy the export code from Path of Building and click **Paste PoB code**. This also accepts long or multiline exports. Links require the underlying code. **Open build** also accepts local XML, text codes and PoE2 planner files. To start with a specific guide, use `./path-of-bao --hud "/path/to/guide.build"`.
 
 The progress bar and guide transitions use [Blood’s motion library](https://github.com/anomalyco/blood/tree/v0.0.22/pkg/motion). For immediate changes without springs or fades, run `BAO_REDUCED_MOTION=1 ./path-of-bao`.
 
@@ -32,7 +32,7 @@ The progress bar and guide transitions use [Blood’s motion library](https://gi
 
 At startup and when selecting **Game folder**, Path of Bao reads PoE2’s `active_builds` from `poe2_production_Config.ini`. It imports available local files from `BuildPlanner` and keeps the characters even when their files are missing. Choosing another guide overrides the planner selection. These actions leave the game files untouched.
 
-**Follow** is optional. Turn it on to scan the focused game once when you press **C** (Character), **G** (Skills) or **P** (Passives). Turn it off for manual scans only. This also turns off automatic character and stage switching. The app reads the last 4 MiB of the client log for known characters’ last observed levels and classes, then checks new lines every two seconds. For the Lutris layout it looks for `logs/Client.txt` in the Wine prefix. Override the path with `BAO_CLIENT_LOG=/absolute/path/to/Client.txt`. Detection uses English system messages. The app saves the resulting levels and classes, never the log or chat.
+**Follow** is optional. Turn it on to scan the focused game once when you press **C** (Character), **G** (Skills) or **P** (Passives). Turn it off for manual scans only. This also turns off automatic character, stage and passive updates. The app reads the last 4 MiB of the client log for known characters’ last observed levels and classes. With Follow on, it checks for new lines every half second. With Follow off, it checks for level updates every two seconds. For the Lutris layout it looks for `logs/Client.txt` in the Wine prefix. Override the path with `BAO_CLIENT_LOG=/absolute/path/to/Client.txt`. Detection uses English system messages. The app saves the resulting levels, classes and guide progress. It does not store log lines or chat.
 
 With Follow on, a fresh level-up or death notice for a saved character switches to their build. The highest matching level label in each section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Historical messages never switch profiles.
 
@@ -41,8 +41,16 @@ With Follow on, a fresh level-up or death notice for a saved character switches 
 Skills, Gear and Passives share one page. Click a section heading or a row to focus it in the compact HUD. Each section has its own stage selector when multiple stages exist. Drag the dividers between columns and rows to resize the panes, including Notes and Equipped. Divider positions survive stage and build changes until you quit.
 
 - A red ring marks the next reachable point. Red nodes are already taken and white nodes are planned. Scroll over the map to zoom around the pointer or use **−** and **+**. Drag the background to pan. **Center** returns to your selection and **Overview** fits the route on screen. Click a planned node to inspect it, **Next** to return to the recommendation, or **Ascendancy** to inspect a separate ascendancy point.
-- After spending the point in game, click **Mark taken** or press **Ctrl+Alt+Enter** with Passives focused in the HUD. Both views recenter on the next connected point. To correct a manual check, select the node and choose **Undo**, or toggle it in **List**.
+- With **Follow** on, spend the point in game and leave the tree open. The overlay updates when the client confirms the allocation. For manual tracking, click **Mark taken** or press **Ctrl+Alt+Enter** with Passives focused in the HUD. To correct a manual check, select the node and choose **Undo**, or toggle it in **List**.
 - The app uses guide order to choose among connected candidates. A PoB export can contain a final set of nodes without an author-specified leveling order. Review refunds, weapon-set changes and disconnected nodes in **List**. The app never spends a point for you.
+
+### Track new points without reopening the tree
+
+1. Select your character, build and passive stage, then enable **Follow**. After a detected login, confirm your character using **C** in game or the character picker. Passive notices do not include your character name.
+2. Allocate or refund points in PoE2 as usual. Path of Bao reads fresh success messages from `Client.txt`, matches their IDs to the active stage and saves the checks for this character and build. The HUD and manager focus Passives and show the next reachable point. This also works with the HUD hidden or the tree zoomed in. No screenshot or extra keypress is needed.
+3. If a point is missing, check **Game folder** and the English client log path above. Use **List** to correct individual entries or scan the tree for points spent before tracking began. **Undo scan** preserves checks later confirmed by the log.
+
+Tracking skips historical messages, unresolved logins, off-plan points and ambiguous matches. A confirmed refund clears a regular check or completes a planned **Refund** step. Check weapon sets, reassignments, inherited points and linked exports separately. For numeric PoB nodes, run `path-of-bao --fetch-tree` and restart if the tree data is missing.
 
 ### Scan allocated passives
 
@@ -52,7 +60,7 @@ Skills, Gear and Passives share one page. Click a section heading or a row to fo
 
 Only regular passives connected to the visible start can be detected. Partly hidden paths, different tree versions, very small nodes, search highlights and unusual display settings can cause misses or false matches. Clear any search, adjust the zoom and scan again. Scans never uncheck points. Correct individual checks manually after a refund. Check ascendancy and weapon-set changes separately.
 
-Level-ups can change the stage. The log and skill scans cannot identify allocated passives. If you link character JSON containing `character.passives.hashes`, those nodes count as taken for that character until the snapshot changes. Free starting nodes do not count toward progress. Manual checks remain separate for each character and build.
+Level-ups can change the stage. Skill scans do not update passive progress. If you link character JSON containing `character.passives.hashes`, those nodes count as taken for that character until the snapshot changes. Free starting nodes do not count toward progress. Manual checks remain separate for each character and build.
 
 ## Login and equipped gems
 
