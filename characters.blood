@@ -60,6 +60,11 @@ priv struct Tracker {
     offset: u64 = 0,
     inode: u64 = 0,
     next: i64 = 0,
+    next_link: i64 = 0,
+    binding: PassiveBinding = PassiveBinding {},
+    passives: Vec<PassiveChange> = [],
+    passive_floor: u64 = 0,
+    drain_passives: bool = false,
     connecting: bool = false,
     login: bool = false,
 }
@@ -114,6 +119,7 @@ priv fn login_line(mut t: Tracker, line: str) {
 
 // Read only complete new lines. A historical tail can fill levels but never change the selected character.
 priv fn read_levels(mut t: Tracker, mut saved: Saved) -> str needs { std.sys.Fs } {
+    t.passives.clear()
     if t.path.is_empty() { return "" }
     let fd = std.sys.Fs.open(t.path, .ReadNonBlockNoFollow) ?? return ""
     defer { std.sys.Fs.close_quiet(move fd) }
@@ -121,6 +127,11 @@ priv fn read_levels(mut t: Tracker, mut saved: Saved) -> str needs { std.sys.Fs 
     if !(st.kind is .File) { return "" }
     let initial = t.inode != st.inode || st.len < t.offset
     if initial { t.connecting = false }
+    if initial || t.drain_passives {
+        // A partial line may have started under the previous character.
+        t.passive_floor = st.len
+        t.drain_passives = false
+    }
     if !initial && t.offset == st.len { return "" }
     let start = if initial { 0u64 } else { t.offset }
     let size = std.num.min(4_194_304u64, st.len - start)
@@ -135,10 +146,21 @@ priv fn read_levels(mut t: Tracker, mut saved: Saved) -> str needs { std.sys.Fs 
         if (at == start || begin > 0) && i - begin < 512 {
             let end = if i > begin && data[i - 1] == 13 { i - 1 } else { i }
             let line = std.text.from_utf8_slice(data[begin..end]) ?? ""
-            if !initial { login_line(mut t, line) }
+            if !initial {
+                login_line(mut t, line)
+                if t.connecting || t.login {
+                    t.passives.clear()
+                    if t.connecting { changed = "" }
+                } else if saved.follow && at + begin >= t.passive_floor && line.contains("allocated passive skill id: ") {
+                    if passive_change(line) is .Some(change) { t.passives.push(change.clone()) }
+                }
+            }
             if line.contains(") is now level ") || (!initial && line.ends_with(" has been slain.")) {
                 let who = character_event(mut saved, line)
-                if !who.is_empty() { changed = move who }
+                if !who.is_empty() {
+                    if who != changed && (!changed.is_empty() || who != saved.character) { t.passives.clear() }
+                    changed = move who
+                }
             }
         }
         begin = i + 1

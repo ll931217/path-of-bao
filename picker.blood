@@ -31,7 +31,7 @@ priv fn make_picker(body: u64) -> Picker needs { Gtk } {
     let follow = Gtk.switch_new()
     Gtk.tooltip(add, c"Add a character by name")
     Gtk.tooltip(build, c"Choose a saved build. + starts separate progress for this character.")
-    Gtk.tooltip(follow, c"Scan the focused game once when you press C, G or P. Follow logins, levels, deaths and character exports.")
+    Gtk.tooltip(follow, c"Track passive changes, logins, levels, deaths and exports. C, G and P each scan the focused game once.")
     Gtk.valign(follow, 3)
     Gtk.add(line, styled(Gtk.label(c"CHARACTER"), c"muted"))
     Gtk.pack(line, character, 1, 1, 0)
@@ -210,18 +210,35 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
         save_progress(ui, mut s)
     }
     let now = Gtk.now()
-    if now < ui.picker.tracker.next { return false }
-    ui.picker.tracker.next = now + 2_000_000
+    let stage = for i in 0..ui.panes.len() {
+        if s.guide.sections[i].title == "Passives" { break ui.panes[i].stage }
+    } else { 0u64 }
+    let switched = bind_passives(mut ui.picker.tracker, s, stage, ui.picker.needs_identity)
+    if !switched && now < ui.picker.tracker.next { return false }
+    ui.picker.tracker.next = now + if s.saved.follow { 500_000 } else { 2_000_000 }
     let name = read_levels(mut ui.picker.tracker, mut s.saved)
     let login = ui.picker.tracker.login
     ui.picker.tracker.login = false
     // Enter can confirm character selection before the first instance loads.
     if login { reset_panels(mut keys.panels) }
-    if check_link(mut ui, mut s, mut keys, names) { return true }
-    if name.is_empty() {
-        if login && s.saved.follow { prompt_login(mut ui, keys) }
+    if now >= ui.picker.tracker.next_link {
+        ui.picker.tracker.next_link = now + 2_000_000
+        if check_link(mut ui, mut s, mut keys, names) { return true }
+    }
+    if login && s.saved.follow && name.is_empty() {
+        prompt_login(mut ui, keys)
         return false
     }
+    if !switched && !login && (name.is_empty() || name == s.saved.character) &&
+        apply_passives(mut s, ui.picker.tracker.passives, ui.picker.needs_identity) {
+        if !name.is_empty() { refresh_picker(mut ui.picker, s) }
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        save_progress(ui, mut s)
+        message(ui, ctext("${s.saved.character} · Passive progress updated from the game log."), false)
+        return true
+    }
+    if name.is_empty() { return false }
     if s.saved.follow { ui.picker.needs_identity = false }
     if s.saved.follow && name != s.saved.character {
         choose_character(mut ui, mut s, mut keys, name, names)

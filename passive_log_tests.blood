@@ -1,0 +1,99 @@
+namespace bao
+
+test "only complete fresh passive notices from the client reach Follow" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("bao-passive-log")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let path = "${tmp.path()}/Client.txt"
+        let t = Tracker { path: path.clone() }
+        let saved = Saved { follow: true, character: "Hero" }
+        let prefix = "2026/12/24 16:56:12 1425281 f4ab5b1d [INFO Client 480] "
+        let body = "Successfully allocated passive skill id: strength2, name: Attribute"
+        let take = "$prefix$body"
+        let refund = take.replace(" allocated ", " unallocated ")
+        std.sys.write_text(path, "$take\r\n$prefix")?
+        let _ = read_levels(mut t, mut saved)
+        assert t.passives.is_empty()
+        let fd = std.sys.Fs.open(path, .Append)?
+        defer { std.sys.Fs.close_quiet(move fd) }
+        std.sys.Fs.write_all(fd, std.bytes.of_str("$body\n${prefix}: #Fake: $take\n${prefix}: $body\n$take"))?
+        let _ = read_levels(mut t, mut saved)
+        assert t.passives.is_empty()
+        std.sys.Fs.write_all(fd, std.bytes.of_str("\r\n$refund\n"))?
+        let _ = read_levels(mut t, mut saved)
+        assert t.passives.len() == 2 && t.passives[0].taken && !t.passives[1].taken
+        assert t.passives[0].id == "strength2"
+        let _ = read_levels(mut t, mut saved)
+        assert t.passives.is_empty()
+        std.sys.Fs.write_all(fd, std.bytes.of_str(prefix))?
+        t.drain_passives = true
+        let _ = read_levels(mut t, mut saved)
+        std.sys.Fs.write_all(fd, std.bytes.of_str("$body\n$refund\n"))?
+        let _ = read_levels(mut t, mut saved)
+        assert t.passives.len() == 1 && !t.passives[0].taken
+        saved.follow = false
+        std.sys.Fs.write_all(fd, std.bytes.of_str("$take\n"))?
+        let _ = read_levels(mut t, mut saved)
+        assert t.passives.is_empty()
+        saved.follow = true
+        let connect = "${prefix}Connected to hkg.login.pathofexile2.com in 6ms."
+        let instance = "[DEBUG Client 480] Got Instance Details from login server"
+        std.sys.Fs.write_all(fd, std.bytes.of_str("$take\n$connect\n$instance\n$take\n"))?
+        let _ = read_levels(mut t, mut saved)
+        assert t.login && t.passives.is_empty()
+        std.sys.write_text(path, "$take\n")?
+        let _ = read_levels(mut t, mut saved)
+        assert t.passives.is_empty()
+        assert passive_change(take.replace("Client 480", "Client fake")) is .None
+        assert passive_change(take.replace("strength2", "")) is .None
+    }
+}
+
+test "confirmed points advance a numeric PoB route and survive Undo scan" {
+    let s = Session { saved: Saved { follow: true, character: "Hero" } }
+    let start = TreePoint { id: "0", start: true, classes: ["Druid"] }
+    let first = TreePoint { id: "1", links: ["0", "2"] }
+    s.tree.insert("0", move start)
+    s.tree.insert("1", first.clone())
+    s.tree.insert("strength2", move first)
+    s.tree.insert("2", TreePoint { id: "2", links: ["1"] })
+    let guide = pob_guide(r#"<PathOfBuilding2><Build className="Druid"/><Tree><Spec nodes="1,2"/></Tree></PathOfBuilding2>"#, Map.new())?
+    activate(mut s, move guide, "tree")
+    let take = PassiveChange { id: "strength2", taken: true }
+    let refund = PassiveChange { id: "strength2", taken: false }
+    assert !apply_passives(mut s, [take.clone()], true)
+    assert !apply_passives(mut s, [PassiveChange { id: "strength9", taken: true }], false)
+    assert s.row == 0 && s.record.checked.is_empty()
+    assert apply_passives(mut s, [take.clone()], false)
+    assert s.row == 1 && done(s, 0)
+    assert !apply_passives(mut s, [take.clone()], false)
+    assert apply_passives(mut s, [refund.clone()], false)
+    assert s.row == 0 && !done(s, 0)
+    assert merge_passives(mut s, 0, 0, ["1", "2"]) == 2
+    assert apply_passives(mut s, [take.clone()], false)
+    undo_passives(mut s)
+    assert done(s, 0) && !done(s, 1)
+    assert apply_passives(mut s, [refund.clone(), take.clone(), refund.clone()], false)
+    assert !done(s, 0)
+}
+
+test "native IDs follow the active guide only and skip ambiguous weapon sets" {
+    let s = Session { saved: Saved { follow: true, character: "Hero" } }
+    let guide = native_guide(r#"{"name":"Bear","skills":["Slam"],"passives":["attack_1","attack_2",{"id":"attack_3","weapon_set":1},"attack_4","attack_4"]}"#, Map.new())?
+    activate(mut s, guide.clone(), "one")
+    let t = Tracker {}
+    assert bind_passives(mut t, s, 0, false)
+    assert !bind_passives(mut t, s, 0, false)
+    assert bind_passives(mut t, s, 1, false)
+    assert bind_passives(mut t, s, 1, true)
+    let changes: Vec<PassiveChange> = [PassiveChange { id: "attack_2", taken: true }, PassiveChange { id: "attack_3", taken: true }, PassiveChange { id: "attack_4", taken: true }]
+    assert apply_passives(mut s, changes, false)
+    assert s.section == 1 && done(s, 1) && s.record.checked.len() == 1
+    activate(mut s, move guide, "two")
+    assert bind_passives(mut t, s, 1, true)
+    assert s.record.checked.is_empty()
+    s.saved.character = "Other"
+    assert bind_passives(mut t, s, 1, true)
+    s.saved.follow = false
+    assert !apply_passives(mut s, changes, false)
+}

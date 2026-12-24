@@ -1,0 +1,91 @@
+namespace bao
+
+priv struct PassiveChange { id: str, taken: bool }
+
+// The message has a node ID but no character or weapon set. Only accept direct
+// client notices, never a copy of one pasted into a chat message.
+priv fn passive_change(line: str) -> Option<PassiveChange> {
+    let start = line.find("[") ?? return .None
+    if start > 90 || !line[start..line.len()].starts_with("[INFO Client ") { return .None }
+    let end = line.find_from("] ", start + 13) ?? return .None
+    let _ = std.num.parse_u64(line[start + 13..end]) ?? return .None
+    let body = line[end + 2..line.len()]
+    let allocate = "Successfully allocated passive skill id: "
+    let refund = "Successfully unallocated passive skill id: "
+    let taken = body.starts_with(allocate)
+    if !taken && !body.starts_with(refund) { return .None }
+    let first = if taken { allocate.len() } else { refund.len() }
+    let last = body.find_from(", name: ", first) ?? return .None
+    if last == first || last - first > 128 || last + 8 >= body.len() { return .None }
+    let id = body[first..last]
+    for ch in id.chars() {
+        if ch == '_' || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') { continue }
+        return .None
+    }
+    .Some(PassiveChange { id: id.clone(), taken })
+}
+
+// Drain any unread notices at a profile, build or stage boundary. They cannot
+// safely be attributed to the newly selected guide.
+priv struct PassiveBinding {
+    character: str = "", digest: str = "", stage: u64 = 0, enabled: bool = false,
+}
+
+priv fn bind_passives(mut t: Tracker, s: Session, stage: u64, pending: bool) -> bool {
+    let enabled = s.saved.follow && !pending && !s.saved.character.is_empty() && !s.digest.is_empty()
+    let old = t.binding
+    if old.character == s.saved.character && old.digest == s.digest && old.stage == stage && old.enabled == enabled {
+        return false
+    }
+    t.drain_passives = true
+    t.binding = PassiveBinding { character: s.saved.character.clone(), digest: s.digest.clone(), stage, enabled }
+    true
+}
+
+priv fn passive_id(tree: Map<str, TreePoint>, key: str) -> str {
+    if tree.lookup(key) is .Some(node) { return node.id.clone() }
+    key.clone()
+}
+
+// Resolve .build string IDs and PoB hashes through the same graph. Do not
+// infer a match from a display name or the guide's suggested next point.
+priv fn apply_passives(mut s: Session, changes: Vec<PassiveChange>, pending: bool) -> bool {
+    if changes.is_empty() || !s.saved.follow || pending || s.saved.character.is_empty() || s.digest.is_empty() { return false }
+    let section = for i in 0..s.guide.sections.len() {
+        if s.guide.sections[i].title == "Passives" { break i }
+    } else { return false }
+    let stage = pane_stage(s, section)
+    let path = route(s, section, stage)
+    let targets = Map.new<str, u64>()
+    let ambiguous = Set.new<str>()
+    let rows = s.guide.sections[section].stages[stage].rows
+    for i in 0..rows.len() {
+        let row = rows[i]
+        if row.node.is_empty() { continue }
+        let id = passive_id(s.tree, row.node)
+        if targets.contains(id) || path.locked[i] || row.detail.starts_with("Reassign") || row.detail.contains("Weapon set ") {
+            let _ = ambiguous.insert(move id)
+        } else { targets.insert(move id, i) }
+    }
+    let changed = false
+    for change in changes {
+        let id = passive_id(s.tree, change.id)
+        if ambiguous.contains(id) { continue }
+        let index = targets.get(id) ?? continue
+        let checked = change.taken != rows[index].detail.starts_with("Refund")
+        let key = "Passives/$stage/$index"
+        // Undo scan must never erase an allocation subsequently confirmed by the game.
+        if s.record.scan_added.contains(key) {
+            s.record.scan_added = s.record.scan_added.filter { k => k != key }
+            changed = true
+        }
+        if s.record.checked.contains(key) == checked { continue }
+        if checked { s.record.checked.push(move key) }
+        else { s.record.checked = s.record.checked.filter { k => k != key } }
+        changed = true
+    }
+    if !changed { return false }
+    select_section(mut s, section)
+    select_stage(mut s, stage)
+    true
+}
