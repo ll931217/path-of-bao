@@ -2,6 +2,7 @@ namespace bao
 
 // GTK3 on 64-bit Linux. Widget handles are borrowed from their parent container.
 priv extern service Gtk {
+    fn backends(name: std.ffi.CStr) = "gdk_set_allowed_backends"
     fn init(argc: u64, argv: u64) -> i32 = "gtk_init_check"
     fn pending() -> i32 = "gtk_events_pending"
     fn iterate(wait: i32) -> i32 = "gtk_main_iteration_do"
@@ -22,7 +23,6 @@ priv extern service Gtk {
     fn sensitive(widget: u64, enabled: i32) = "gtk_widget_set_sensitive"
     fn style(widget: u64) -> u64 = "gtk_widget_get_style_context"
     fn add_class(context: u64, name: std.ffi.CStr) = "gtk_style_context_add_class"
-    fn remove_class(context: u64, name: std.ffi.CStr) = "gtk_style_context_remove_class"
     fn css() -> u64 = "gtk_css_provider_new"
     fn css_data(provider: u64, text: std.ffi.CStr, size: i64, error: u64) -> i32 = "gtk_css_provider_load_from_data"
     fn screen() -> u64 = "gdk_screen_get_default"
@@ -53,7 +53,9 @@ priv extern service Gtk {
     fn scroll(h: u64, v: u64) -> u64 = "gtk_scrolled_window_new"
     fn policy(scroll: u64, x: i32, y: i32) = "gtk_scrolled_window_set_policy"
     fn max_height(scroll: u64, height: i32) = "gtk_scrolled_window_set_max_content_height"
-    fn natural(scroll: u64, enabled: i32) = "gtk_scrolled_window_set_propagate_natural_height"
+    fn min_height(scroll: u64, height: i32) = "gtk_scrolled_window_set_min_content_height"
+    fn height(widget: u64, width: i32, mut minimum: i32, mut natural: i32) = "gtk_widget_get_preferred_height_for_width"
+    fn chars(widget: u64, width: i32) = "gtk_label_set_width_chars"
     fn adjustment(scroll: u64) -> u64 = "gtk_scrolled_window_get_vadjustment"
     fn value(adj: u64) -> f64 = "gtk_adjustment_get_value"
     fn page(adj: u64) -> f64 = "gtk_adjustment_get_page_size"
@@ -68,12 +70,14 @@ priv extern service Gtk {
     fn clipboard(atom: u64) -> u64 = "gtk_clipboard_get"
     fn atom(name: std.ffi.CStr, only: i32) -> u64 = "gdk_atom_intern"
     fn paste(board: u64) -> Option<std.ffi.CStr> = "gtk_clipboard_wait_for_text"
-    fn chooser(title: std.ffi.CStr, parent: u64, action: i32, ok: std.ffi.CStr, cancel: std.ffi.CStr) -> u64 = "gtk_file_chooser_native_new"
+    fn chooser(title: std.ffi.CStr, parent: u64, action: i32, end: u64) -> u64 = "gtk_file_chooser_dialog_new"
+    fn add_button(dialog: u64, label: std.ffi.CStr, response: i32) -> u64 = "gtk_dialog_add_button"
+    fn default_response(dialog: u64, response: i32) = "gtk_dialog_set_default_response"
     fn set_folder(dialog: u64, path: std.ffi.CStr) -> i32 = "gtk_file_chooser_set_current_folder"
     fn filter_new() -> u64 = "gtk_file_filter_new"
     fn pattern(filter: u64, glob: std.ffi.CStr) = "gtk_file_filter_add_pattern"
     fn filter_add(dialog: u64, filter: u64) = "gtk_file_chooser_add_filter"
-    fn run(dialog: u64) -> i32 = "gtk_native_dialog_run"
+    fn run(dialog: u64) -> i32 = "gtk_dialog_run"
     fn filename(dialog: u64) -> Option<std.ffi.CStr> = "gtk_file_chooser_get_filename"
 }
 
@@ -95,8 +99,11 @@ priv fn clipboard_text() -> str needs { Gtk } {
 priv fn choose_path(parent: u64, mode: str, game: str) -> str needs { Gtk, std.mem.Arena } {
     let folder = mode == "folder"
     let title = if folder { c"Select the game settings folder" } else if mode == "open" { c"Open build guide" } else { c"Install into game folder" }
-    let dialog = Gtk.chooser(title, parent, if folder { 2 } else { 0 }, if mode == "install" { c"Install" } else { c"Select" }, c"Cancel")
-    defer { Gtk.release(dialog) }
+    let dialog = Gtk.chooser(title, parent, if folder { 2 } else { 0 }, 0)
+    defer { Gtk.destroy(dialog) }
+    let _ = Gtk.add_button(dialog, c"Cancel", -6)
+    let _ = Gtk.add_button(dialog, if mode == "install" { c"Install" } else { c"Select" }, -3)
+    Gtk.default_response(dialog, -3)
     if !folder {
         let filter = Gtk.filter_new()
         Gtk.pattern(filter, c"*.[bB][uU][iI][lL][dD]")

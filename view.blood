@@ -31,7 +31,7 @@ priv struct Panel {
 priv struct Manager {
     window: u64, hud: Panel, paste: u64, open: u64, folder: u64, install: u64, toggle: u64,
     title: u64, sections: u64, stages: u64, count: u64, progress: u64, list: u64, game: u64,
-    status: u64, checks: Vec<u64> = []
+    status: u64, checks: Vec<u64> = [], marked: Vec<bool> = []
 }
 
 priv fn label(parent: u64, text: str, style: str, wrap: bool) -> u64 needs { Gtk, std.mem.Arena } {
@@ -63,9 +63,9 @@ priv fn panel() -> Panel needs { Gtk, std.mem.Arena } {
     Gtk.add(body, Gtk.separator(0))
     let title = label(body, "", "title", true)
     Gtk.width(title, 24)
+    Gtk.chars(title, 24)
     let scroll = Gtk.scroll(0, 0)
     Gtk.policy(scroll, 2, 3)
-    Gtk.natural(scroll, 1)
     Gtk.max_height(scroll, 248)
     Gtk.add(body, scroll)
     let detail = label(scroll, "", "", true)
@@ -146,6 +146,11 @@ priv fn render_panel(p: Panel, s: Session, stage: Stage) needs { Gtk, std.mem.Ar
     Gtk.text(p.stage, ctext("${stage.title}    ·    ${s.guide.title}"))
     Gtk.text(p.title, ctext("$mark${row.title}"))
     Gtk.text(p.detail, ctext(row.detail))
+    Gtk.show(p.detail)
+    let minimum: i32 = 0
+    let natural: i32 = 0
+    Gtk.height(p.detail, 340, mut minimum, mut natural)
+    Gtk.min_height(p.scroll, std.num.min(248, natural + 4))
     Gtk.scroll_to(Gtk.adjustment(p.scroll), 0.0)
     Gtk.text(p.upcoming, ctext(upcoming))
     Gtk.resize(p.window, 382, 1)
@@ -179,11 +184,13 @@ priv fn rebuild(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
     Gtk.show(ui.list)
 }
 
-priv fn update_view(ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
+priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
     let total = ui.checks.len()
+    ui.marked.clear()
     let checked: u64 = 0
     for i in 0..total {
         let enabled = done(s, i)
+        ui.marked.push(enabled)
         if enabled { checked += 1 }
         Gtk.set_active(ui.checks[i], if enabled { 1 } else { 0 })
     }

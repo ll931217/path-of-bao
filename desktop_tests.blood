@@ -1,0 +1,49 @@
+namespace bao
+
+priv extern service DisplayTest {
+    fn copy(board: u64, text: std.ffi.CStr, bytes: i32) = "gtk_clipboard_set_text"
+    fn rectangles(display: u64, xid: u64, kind: i32, mut count: i32, mut ordering: i32) -> u64 = "XShapeGetRectangles"
+}
+
+test "Xvfb clipboard guide, navigation and click-through HUD" {
+    provide { std.sys.Host, Gtk, X11, DisplayTest, std.mem.Arena } {
+        // Opt in only on a disposable display. This test takes the clipboard and grabs keys.
+        if (std.sys.Env.var("BAO_TEST_X11") ?? "") != "1" { return }
+        Gtk.backends(c"x11")
+        assert Gtk.init(0, 0) != 0
+        let keys = hotkeys()
+        assert keys.ready
+        let ui = manager()
+        let s = Session { saved: Saved {} }
+        let xml = "<PathOfBuilding2><Build className=\"Druid\"/><Notes>Act 1\n\nAct 2</Notes></PathOfBuilding2>"
+        let code = std.enc.base64_str(std.compress.deflate.deflate_zlib(xml), .Url)
+        let wrapped = code[0..4].clone()
+        for _ in 0..70000 { wrapped.push("\n") }
+        wrapped.push(code[4..code.len()])
+        DisplayTest.copy(Gtk.clipboard(Gtk.atom(c"CLIPBOARD", 0)), ctext(wrapped), -1)
+        assert import_guide(mut ui, mut s, clipboard_text(), Map.new())
+        assert s.guide.title == "Druid"
+        assert ui.checks.len() == 2
+        assert select_row(ui, mut s, "Down")
+        assert s.row == 1
+        assert select_row(ui, mut s, "Return")
+        update_view(mut ui, s)
+        assert Gtk.active(ui.checks[1]) != 0
+        assert !import_guide(mut ui, mut s, "bad", Map.new())
+        assert s.saved.source == wrapped
+        toggle_hud(ui, mut keys)
+        assert Gtk.visible(ui.hud.window) != 0
+        let count: i32 = -1
+        let order: i32 = 0
+        let xid = X11.xid(X11.surface(ui.hud.window))
+        let rects = DisplayTest.rectangles(X11.xdisplay(X11.display()), xid, 2, mut count, mut order)
+        if rects != 0 { let _ = X11.free_class(rects) }
+        assert count == 0
+        toggle_hud(ui, mut keys)
+        assert Gtk.visible(ui.hud.window) == 0
+        close_hotkeys(mut keys)
+        Gtk.destroy(ui.hud.window)
+        Gtk.destroy(ui.window)
+        Gtk.release(ui.window)
+    }
+}

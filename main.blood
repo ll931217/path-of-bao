@@ -11,20 +11,33 @@ pub fn decode(code: str) -> Vec<u8> fails { std.Malformed, std.compress.deflate.
     std.compress.deflate.inflate_zlib(compressed, std.compress.deflate.Options { max_out: 8_388_608 })?
 }
 
-pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let input = std.bytes.Bytes.new()
-    while std.sys.Stdio.read_in(mut input)? > 0 {
-        if input.len() > MAX_CODE { return 2 }
+pub fn main() -> u8 {
+    provide { std.sys.Host, Gtk, X11, std.Unsafe } {
+        let path = ""
+        let hud = false
+        for arg in std.os.args() {
+            match arg {
+                "--fetch-tree" => {
+                    if fetch_tree() { return 0 }
+                    std.sys.Stdio.eprintln("Could not download or verify PoE2 tree data.")
+                    return 1
+                },
+                "--hud" => hud = true,
+                "--help" | "-h" => {
+                    std.sys.Stdio.write_out("Usage: path-of-bao [--hud] [guide.build|build.xml|code.txt]\n       path-of-bao --fetch-tree\n") ?? return 1
+                    return 0
+                },
+                _ => {
+                    if !path.is_empty() || arg.starts_with("-") {
+                        std.sys.Stdio.eprintln("Expected one guide filename. See --help.")
+                        return 2
+                    }
+                    path = arg.clone()
+                },
+            }
+        }
+        run_desktop(path, hud)
     }
-    let xml = try { decode(input.to_str()?)? } catch {
-        std.Malformed { .. } => { return 2 },
-        _ => {
-            std.sys.Stdio.eprintln("Invalid or oversized PoB compressed data")
-            return 3
-        },
-    }
-    std.sys.Stdio.write_out(xml)?
-    0
 }
 
 test "decode an independently compressed PoB export" {
