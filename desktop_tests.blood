@@ -64,6 +64,31 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         assert select_row(ui, mut s, "")
         rebuild(mut ui, s)
         assert ui.selection.x == 0.0
+        // The same three panels stay on screen when a different one takes HUD focus.
+        let combined = r#"{"name":"Bear","ascendancy":"Druid2","skills":["Slam"],"inventory_slots":[{"inventory_id":"Boots"}],"passives":["end","first"]}"#
+        s.tree.insert("start", TreePoint { id: "start", start: true, classes: ["Druid"], x: -260.0 })
+        s.tree.insert("first", TreePoint { id: "first", links: ["start", "end"] })
+        s.tree.insert("end", TreePoint { id: "end", links: ["first"], x: 235.0 })
+        assert import_guide(mut ui, mut s, combined, Map.new())
+        assert ui.panes.len() == 3
+        let sheet = ui.sheet
+        assert Gtk.visible(ui.panes[0].list) != 0 && Gtk.visible(ui.panes[1].list) != 0
+        assert Gtk.visible(ui.panes[2].tree.canvas) != 0 && ui.panes[2].tree.path.next == 1
+        Gtk.set_checked(ui.panes[1].checks[0], 1)
+        assert select_row(ui, mut s, "") && s.section == 1 && done(s, 0)
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        assert ui.sheet == sheet
+        Gtk.set_active(ui.panes[2].tree.mark, 1)
+        assert select_row(ui, mut s, "") && s.section == 2 && done(s, 1) && s.row == 0
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        assert ui.sheet == sheet && ui.hud.image != 0 && ui.panes[2].tree.path.next == 0
+        assert passive_hint(s, s.guide.sections[2].stages[0].rows[0], ui.panes[2].tree.path).starts_with("Go right")
+        assert select_row(ui, mut s, "Left")
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        assert done(s, 0) && Gtk.visible(ui.hud.map) == 0
         // Exercise profile switching on the same display and key grab.
         let tmp = std.r#test.TempDir.with_prefix("bao-picker")?
         defer { std.r#test.TempDir.close_quiet(move tmp) }

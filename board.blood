@@ -129,8 +129,10 @@ priv fn refresh_pane(mut p: Pane, s: Session, i: u64) -> u64 needs { Gtk, std.me
         if enabled { checked += 1 }
         Gtk.set_checked(p.checks[j], if enabled { 1 } else { 0 })
     }
-    let total = p.marked.len()
-    Gtk.text(p.counter, ctext(if total == 0 { "SNAPSHOT" } else { "$checked / $total" }))
+    // PoB may include both the base and ascendancy starts as entries. Neither costs a point.
+    let total = p.marked.len() - p.tree.path.starts
+    checked -= p.tree.path.starts
+    Gtk.text(p.counter, ctext(if section.title == EQUIPPED { "SNAPSHOT" } else { "$checked / $total" }))
     let target = if active { Gtk.row(p.list, s.row.to_i32()) } else { 0 }
     Gtk.select(p.list, target)
     if target != 0 && (!tree || Gtk.visible(p.tree.scroll) != 0) { Gtk.focus(target) }
