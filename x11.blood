@@ -66,6 +66,7 @@ pub struct Hotkeys {
     priv connection: u64 = 0
     priv root: u32 = 0
     priv codes: Vec<u8> = []
+    priv scan_code: u8 = 0
     priv released: u8 = 0
     priv release_time: u32 = 0
     priv visible: bool = false
@@ -101,6 +102,25 @@ priv fn close_hotkeys(mut keys: Hotkeys) needs { X11 } {
     keys = Hotkeys {}
 }
 
+// A conflict on the optional scan shortcut must not disable the rest of the HUD.
+priv fn bind_scan(keys: Hotkeys, code: u8) -> bool needs { X11 } {
+    if code == 0 || keys.codes.contains(code) { return false }
+    for mods in MODIFIERS {
+        let cookie = X11.grab(keys.connection, 0, keys.root, mods, code, 1, 1)
+        let err = X11.check(keys.connection, cookie)
+        if err != 0 {
+            X11.release(err)
+            for mask in MODIFIERS {
+                let undo = X11.ungrab(keys.connection, code, keys.root, mask)
+                let failure = X11.check(keys.connection, undo)
+                if failure != 0 { X11.release(failure) }
+            }
+            return false
+        }
+    }
+    true
+}
+
 priv fn hotkeys() -> Hotkeys needs { X11 } {
     let display = X11.xdisplay(X11.display())
     if display == 0 { return Hotkeys {} }
@@ -116,6 +136,8 @@ priv fn hotkeys() -> Hotkeys needs { X11 } {
         close_hotkeys(mut keys)
     } else {
         keys.ready = true
+        let scan = X11.keycode(display, 0x67)
+        if bind_scan(keys, scan) { keys.scan_code = scan }
     }
     move keys
 }
@@ -126,6 +148,10 @@ priv fn key_action(mut keys: Hotkeys, event: KeyHeader) -> str {
         keys.release_time = event.time
     }
     if event.kind != 2 { return "" }
+    if keys.scan_code != 0 && event.code == keys.scan_code {
+        if event.code == keys.released && event.time == keys.release_time { return "" }
+        return "g"
+    }
     for i in 0..keys.codes.len() {
         if event.code != keys.codes[i] { continue }
         // Auto-repeat release/press pairs share a timestamp. Repeat movement only.
@@ -158,7 +184,9 @@ priv fn game_window(display: u64, window: u64) -> bool needs { X11 } {
     let result = false
     for text in [hint.instance, hint.name] {
         if text != 0 {
-            if X11.compare(text, c"pathofexile", 11) == 0 { result = true }
+            for name in [c"pathofexile.exe", c"pathofexile_x64.exe", c"pathofexilesteam.exe", c"pathofexile_x64steam.exe", c"pathofexile", c"steam_app_2694490"] {
+                if X11.compare(text, name, 64) == 0 { result = true }
+            }
             let _ = X11.free_class(text)
         }
     }

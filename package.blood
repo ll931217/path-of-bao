@@ -6,7 +6,7 @@ Package {
     caps: [.Stdio, .Fs, .Env, .Process]
     deps: [Dep { name: "xml", source: .Blood }, Dep { name: "motion", source: .Blood }]
     ffi: Ffi {
-        symbols: ["FcConfigGetCurrent", "FcConfigAppFontAddFile", "gtk_*", "gdk_*", "g_*", "X*", "xcb_*", "free", "usleep"]
-        linux: Link { libs: ["fontconfig", "gtk-3", "gdk-3", "gobject-2.0", "glib-2.0", "X11", "Xext", "xcb"] }
+        symbols: ["FcConfigGetCurrent", "FcConfigAppFontAddFile", "gtk_*", "gdk_*", "g_*", "X*", "xcb_*", "free", "usleep", "TessBaseAPI*", "TessDeleteText"]
+        linux: Link { libs: ["fontconfig", "gtk-3", "gdk-3", "gobject-2.0", "glib-2.0", "X11", "Xext", "xcb", "gdk_pixbuf-2.0", "tesseract"] }
     }
 }

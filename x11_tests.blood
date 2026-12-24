@@ -25,3 +25,11 @@ test "X11 hidden overlay ignores queued navigation events" {
     assert key_action(mut keys, key_sample(2, 0, 31)).is_empty()
     assert std.mem.size_of<KeyHeader>() == 8
 }
+
+test "the scan shortcut works without the HUD and ignores auto repeat" {
+    let keys = Hotkeys { scan_code: 42 }
+    assert key_action(mut keys, key_sample(2, 42, 1)) == "g"
+    assert key_action(mut keys, key_sample(3, 42, 2)).is_empty()
+    assert key_action(mut keys, key_sample(2, 42, 2)).is_empty()
+    assert key_action(mut keys, key_sample(2, 42, 3)) == "g"
+}

@@ -1,0 +1,106 @@
+namespace bao
+
+priv extern service Ocr {
+    fn width(window: u64) -> i32 = "gdk_window_get_width"
+    fn height(window: u64) -> i32 = "gdk_window_get_height"
+    fn capture(window: u64, x: i32, y: i32, width: i32, height: i32) -> u64 = "gdk_pixbuf_get_from_window"
+    fn w(buf: u64) -> i32 = "gdk_pixbuf_get_width"
+    fn h(buf: u64) -> i32 = "gdk_pixbuf_get_height"
+    fn pixels(buf: u64) -> u64 = "gdk_pixbuf_read_pixels"
+    fn stride(buf: u64) -> i32 = "gdk_pixbuf_get_rowstride"
+    fn channels(buf: u64) -> i32 = "gdk_pixbuf_get_n_channels"
+    fn crop(buf: u64, x: i32, y: i32, w: i32, h: i32) -> u64 = "gdk_pixbuf_new_subpixbuf"
+    fn scale(buf: u64, w: i32, h: i32, method: i32) -> u64 = "gdk_pixbuf_scale_simple"
+    fn create() -> u64 = "TessBaseAPICreate"
+    fn init(api: u64, data: u64, language: std.ffi.CStr) -> i32 = "TessBaseAPIInit3"
+    fn option(api: u64, name: std.ffi.CStr, value: std.ffi.CStr) -> i32 = "TessBaseAPISetVariable"
+    fn mode(api: u64, mode: i32) = "TessBaseAPISetPageSegMode"
+    fn image(api: u64, @ptr pixels: [u8], w: i32, h: i32, channels: i32, stride: i32) = "TessBaseAPISetImage"
+    fn resolution(api: u64, dpi: i32) = "TessBaseAPISetSourceResolution"
+    fn text(api: u64) -> Option<std.ffi.CStr> = "TessBaseAPIGetUTF8Text"
+    fn free(text: std.ffi.CStr) = "TessDeleteText"
+    fn delete(api: u64) = "TessBaseAPIDelete"
+}
+
+// A single read of the focused game, never the root window or the second monitor.
+priv fn capture_game() -> u64 needs { X11, Ocr } {
+    let window = X11.active(X11.screen())
+    if window == 0 { return 0 }
+    defer { X11.unref(window) }
+    let display = X11.display()
+    if !game_window(display, window) { return 0 }
+    let width = Ocr.width(window)
+    let height = Ocr.height(window)
+    if width < 640 || width > 8192 || height < 400 || height > 4320 { return 0 }
+    X11.trap(display)
+    let frame = Ocr.capture(window, 0, 0, std.num.min(width, height * 5 / 4), height)
+    if X11.untrap(display) != 0 {
+        if frame != 0 { X11.unref(frame) }
+        return 0
+    }
+    frame
+}
+
+// Default PoE2 keyboard UI positions in units of 1/2000 of viewport height.
+@derive(Copy)
+priv struct Region { x: i32, y: i32, w: i32, h: i32, threshold: u64 }
+
+priv fn recognize_region(api: u64, frame: u64, area: Region, mode: i32)
+    -> str needs { Ocr, X11, std.Unsafe } {
+    let height = Ocr.h(frame)
+    let x = area.x * height / 2000
+    let y = area.y * height / 2000
+    let w = std.num.min(Ocr.w(frame) - x, area.w * height / 2000)
+    let h = std.num.min(height - y, area.h * height / 2000)
+    if w < 1 || h < 1 { return "" }
+    let crop = Ocr.crop(frame, x, y, w, h)
+    if crop == 0 { return "" }
+    defer { X11.unref(crop) }
+    let scaled = Ocr.scale(crop, area.w, area.h, 2)
+    if scaled == 0 { return "" }
+    defer { X11.unref(scaled) }
+    let stride = Ocr.stride(scaled).to_u64()
+    let step = Ocr.channels(scaled).to_u64()
+    let data = std.ffi.Ptr.from_raw<u8>(Ocr.pixels(scaled))
+    if data.is_null() || step < 3 || stride < step * area.w.to_u64() { return "" }
+    // Threshold the gold-on-dark UI to black on white, with a clean border for Tesseract.
+    let width = area.w + 24
+    let pixels = Vec.with_capacity<u8>((width * (area.h + 24)).to_u64())
+    for _ in 0..(12 * width).to_u64() { pixels.push(255) }
+    for row in 0..area.h.to_u64() {
+        for _ in 0..12 { pixels.push(255) }
+        for col in 0..area.w.to_u64() {
+            let i = row * stride + col * step
+            let light = data.read_at(i).to_u64() * 3 + data.read_at(i + 1).to_u64() * 6 + data.read_at(i + 2).to_u64()
+            pixels.push(if light >= area.threshold * 10 { 0 } else { 255 })
+        }
+        for _ in 0..12 { pixels.push(255) }
+    }
+    for _ in 0..(12 * width).to_u64() { pixels.push(255) }
+    Ocr.mode(api, mode)
+    Ocr.image(api, pixels, width, area.h + 24, 1, width)
+    Ocr.resolution(api, 220)
+    let .Some(text) = Ocr.text(api) else { return "" }
+    defer { Ocr.free(text) }
+    text.to_str() ?? ""
+}
+
+priv struct Reading { name: str = "", rows: Vec<Row> = [], error: str = "" }
+
+priv fn read_panel(frame: u64, saved: Saved) -> Reading needs { X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env } {
+    let api = Ocr.create()
+    if api == 0 { return Reading { error: "Cannot start Tesseract." } }
+    defer { Ocr.delete(api) }
+    if Ocr.init(api, 0, c"eng") != 0 { return Reading { error: "Install tesseract-data-eng to scan." } }
+    let _ = Ocr.option(api, c"debug_file", c"/dev/null")
+    let strip = recognize_region(api, frame, Region { x: 360, y: 188, w: 510, h: 32, threshold: 112 }, 7)
+    let who = scan_profile(saved, strip)
+    if !who.is_empty() { return Reading { name: who } }
+    let catalog = std.json.decode<Map<str, Row>>(read_private(true, GEM_FILE)) ?? Map.new()
+    if catalog.is_empty() { return Reading { error: "Run path-of-bao --fetch-gems to scan skills." } }
+    let skills = recognize_region(api, frame, Region { x: 258, y: 164, w: 380, h: 1430, threshold: 85 }, 11)
+    let tooltip = recognize_region(api, frame, Region { x: 650, y: 28, w: 1700, h: 1550, threshold: 134 }, 11)
+    let rows = scan_rows(catalog, skills, tooltip)
+    if rows.is_empty() { return Reading { error: "No match. Open Character or Skills and retry." } }
+    Reading { rows: move rows }
+}
