@@ -1,7 +1,7 @@
 namespace bao
 
 @derive(std.Json)
-pub struct Loadout { pub label: str, pub rows: Vec<Row> = [] }
+pub struct Loadout { pub label: str, pub rows: Vec<Row> = [], pub hashes: Vec<str> = [] }
 
 priv struct Snapshot {
     name: str,
@@ -46,6 +46,14 @@ priv fn character_snapshot(text: str) -> Snapshot fails { std.json.Bad, InvalidG
     let current = if obj.get_field("current")? is .Some(value) { value.as_bool()? } else { false }
     let skills = obj.field("skills")?
     let gems = Loadout { label: "Character snapshot" }
+    if obj.get_field("passives")? is .Some(tree) && tree.get_field("hashes")? is .Some(hashes) {
+        let values = hashes
+        while values.next_elem()? is .Some(value) {
+            if gems.hashes.len() >= 2048 { fail InvalidGuide {} }
+            let id = value.as_u64()?
+            gems.hashes.push("$id")
+        }
+    }
     while skills.next_elem()? is .Some(item) {
         if gems.rows.len() >= 64 { fail InvalidGuide {} }
         let title = item_title(item)?

@@ -1,0 +1,118 @@
+namespace bao
+
+// Row indices are the original guide positions. The graph is only an index,
+// never an excuse to reorder someone's existing progress.
+priv struct Route {
+    plan: Map<str, u64> = Map.new(),
+    lit: Map<str, bool> = Map.new(),
+    checked: Vec<bool> = [],
+    locked: Vec<bool> = [],
+    next: i32 = -1,
+    ascend: i32 = -1,
+    missing: u64 = 0,
+}
+
+priv fn route(s: Session, section: u64, stage: u64) -> Route {
+    let path = Route {}
+    let specs = s.guide.sections[section].stages
+    let rows = specs[stage].rows
+    let previous = Map.new<str, bool>()
+    for j in 0..stage {
+        for k in 0..specs[j].rows.len() {
+            if !s.record.checked.contains("Passives/$j/$k") { continue }
+            let old = specs[j].rows[k]
+            if s.tree.lookup(old.node) is .Some(node) {
+                previous.insert(node.id.clone(), !old.detail.starts_with("Refund"))
+            }
+        }
+    }
+    // Only the selected character's explicit export can add off-route anchors.
+    if s.saved.loadouts.lookup(s.saved.character) is .Some(snapshot) {
+        for hash in snapshot.hashes {
+            path.lit.insert(hash.clone(), true)
+            path.lit.insert("0_4/$hash", true)
+        }
+    }
+    let base = s.guide.base.clone()
+    if base.is_empty() && s.saved.profiles.lookup(s.saved.character) is .Some(profile) {
+        base = profile.role.clone()
+    }
+    for i in 0..rows.len() {
+        let row = rows[i]
+        let marked = s.record.checked.contains("Passives/$stage/$i")
+        let .Some(node) = s.tree.lookup(row.node) else {
+            path.missing += 1
+            path.checked.push(marked)
+            path.locked.push(false)
+            continue
+        }
+        path.plan.insert(node.id.clone(), i)
+        let refund = row.detail.starts_with("Refund")
+        let inherited = row.detail.starts_with("Keep") && (previous.get(node.id) ?? false)
+        let locked = node.start || (!refund && (inherited || path.lit.contains(node.id)))
+        path.locked.push(locked)
+        path.checked.push(marked || locked)
+        if !refund && (marked || locked) { path.lit.insert(node.id.clone(), true) }
+        for id in node.links {
+            let .Some(origin) = s.tree.lookup(id) else { continue }
+            if origin.start && (origin.ascendancy || origin.classes.contains(base)) {
+                path.lit.insert(id.clone(), true)
+            }
+        }
+    }
+    // A PoB spec is a set. Use file order only to break ties between reachable nodes.
+    for i in 0..rows.len() {
+        if path.checked[i] || rows[i].detail.starts_with("Refund") || rows[i].detail.starts_with("Reassign") { continue }
+        let .Some(node) = s.tree.lookup(rows[i].node) else { continue }
+        for id in node.links {
+            if !path.lit.contains(id) { continue }
+            if node.ascendancy {
+                if path.ascend < 0 { path.ascend = i.to_i32() }
+            } else if path.next < 0 { path.next = i.to_i32() }
+            break
+        }
+    }
+    path
+}
+
+priv fn aim(mut s: Session) {
+    if s.record.section != "Passives" { return }
+    let path = route(s, s.section, s.stage)
+    if path.next >= 0 { s.row = path.next.to_u64() }
+    else if path.ascend >= 0 { s.row = path.ascend.to_u64() }
+}
+
+test "route follows connectivity and actual character allocations, not level or file order" {
+    let s = Session { saved: Saved { character: "Hero" } }
+    s.saved.profiles.insert("Hero", Character { level: 80 })
+    s.tree.insert("root", TreePoint { id: "root", start: true, classes: ["Druid"] })
+    s.tree.insert("1", TreePoint { id: "1", links: ["root", "2"] })
+    s.tree.insert("2", TreePoint { id: "2", links: ["1", "3"] })
+    s.tree.insert("3", TreePoint { id: "3", links: ["2"] })
+    s.tree.insert("4", TreePoint { id: "4", links: ["root"], ascendancy: true })
+    s.tree.insert("5", TreePoint { id: "5", links: ["1"] })
+    let rows: Vec<Row> = []
+    for id in ["root", "4", "3", "2", "1", "5", "404"] {
+        rows.push(Row { title: id.clone(), node: id.clone(), detail: if id == "5" { "Refund" } else { "" } })
+    }
+    let section = Section { title: "Passives", stages: [
+        Stage { title: "Act 1", rows: move rows },
+        Stage { title: "Act 2", rows: [Row { title: "First", node: "1", detail: "Keep" }, Row { title: "Next", node: "2" }] }
+    ] }
+    activate(mut s, Guide { base: "Druid", sections: [move section] }, "hero")
+    assert s.row == 4 && route(s, 0, 0).ascend == 1
+    navigate(mut s, "Return")
+    assert s.row == 3
+    select_stage(mut s, 1)
+    assert s.row == 1 && route(s, 0, 1).locked[0]
+    let snap = character_snapshot(r#"{"character":{"name":"Hero","level":80,"skills":[],"passives":{"hashes":[1,2]}}}"#)?
+    let _ = apply_snapshot(mut s.saved, GearLink {}, move snap)
+    select_stage(mut s, 0)
+    assert s.row == 2 && route(s, 0, 0).locked[3]
+    navigate(mut s, "Return")
+    assert s.row == 1 && route(s, 0, 0).next == -1
+    assert route(s, 0, 0).missing == 1
+    s.saved.character = "Other"
+    s.record.checked.clear()
+    assert route(s, 0, 0).next == 4
+}

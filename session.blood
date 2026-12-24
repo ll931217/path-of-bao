@@ -32,6 +32,7 @@ pub struct Saved {
 
 pub struct Session {
     pub saved: Saved,
+    priv tree: Map<str, TreePoint> = Map.new(),
     priv pending_save: bool = false,
     pub guide: Guide = Guide {},
     pub digest: str = "",
@@ -62,6 +63,7 @@ priv fn remember(mut s: Session) {
 priv fn select_stage(mut s: Session, index: u64) {
     s.stage = index % s.guide.sections[s.section].stages.len()
     s.row = (s.record.positions.get(position(s)) ?? 0) % s.guide.sections[s.section].stages[s.stage].rows.len()
+    aim(mut s)
 }
 
 priv fn select_section(mut s: Session, index: u64) {
@@ -94,19 +96,24 @@ priv fn milestone(title: str, level: u64) -> u64 {
     0
 }
 
-priv fn follow_stage(mut s: Session) -> bool {
-    if !s.saved.follow || s.saved.character.is_empty() || s.guide.sections.is_empty() { return false }
-    let profile = s.saved.profiles.get(s.saved.character) ?? return false
-    if profile.level == 0 { return false }
+priv fn milestone_stage(s: Session, section: u64, fallback: u64) -> u64 {
+    if !s.saved.follow || s.saved.character.is_empty() || s.guide.sections.is_empty() { return fallback }
+    let profile = s.saved.profiles.get(s.saved.character) ?? return fallback
+    if profile.level == 0 { return fallback }
     let best: u64 = 0
-    let target = s.stage
-    for i in 0..s.guide.sections[s.section].stages.len() {
-        let mark = milestone(s.guide.sections[s.section].stages[i].title, profile.level)
+    let target = fallback
+    for i in 0..s.guide.sections[section].stages.len() {
+        let mark = milestone(s.guide.sections[section].stages[i].title, profile.level)
         if mark > best {
             best = mark
             target = i
         }
     }
+    target
+}
+
+priv fn follow_stage(mut s: Session) -> bool {
+    let target = milestone_stage(s, s.section, s.stage)
     if target == s.stage { return false }
     select_stage(mut s, target)
     true
@@ -143,11 +150,13 @@ priv fn navigate(mut s: Session, key: str) {
         "Down" => s.row = (s.row + 1) % total,
         "Return" => {
             if s.record.section == EQUIPPED { return }
+            if s.record.section == "Passives" && route(s, s.section, s.stage).locked[s.row] { return }
             let id = "${position(s)}/${s.row}"
             if s.record.checked.contains(id) {
                 s.record.checked = s.record.checked.filter { entry => entry != id }
             } else {
                 s.record.checked.push(move id)
+                aim(mut s)
             }
         },
         _ => return,
