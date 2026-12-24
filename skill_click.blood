@@ -1,0 +1,99 @@
+namespace bao
+
+// Armed only by a readable Skills panel. Keep no pixels or cursor coordinates.
+priv struct SkillWatch {
+    height: i32 = 0, width: i32 = 0,
+    character: str = "", digest: str = "",
+    ready: bool = false, down: bool = false, started_inside: bool = false,
+    due: i64 = 0,
+}
+
+// The left-side keyboard UI scales with viewport height. Test both ends of a
+// drag so moving a gem between inventory and Skills works in either direction.
+priv fn skill_click(mut watch: SkillWatch, x: i32, y: i32, mask: u32, now: i64) -> bool {
+    let held = (mask & 0x500) != 0
+    if !watch.ready {
+        watch.ready = !held
+        return false
+    }
+    let inside = x >= 0 && x < watch.height * 56 / 100 && y >= watch.height / 14 && y < watch.height * 9 / 10
+    if held && !watch.down { watch.started_inside = inside }
+    if !held && watch.down && (watch.started_inside || inside) {
+        // Allow the game to redraw. Rapid swaps need only the final frame.
+        watch.due = now + 350_000
+    }
+    watch.down = held
+    if held || watch.due == 0 || now < watch.due { return false }
+    let late = now - watch.due
+    watch.due = 0
+    late <= 250_000
+}
+
+priv fn poll_skill_click(mut watch: SkillWatch, window: u64, now: i64) -> bool needs { X11 } {
+    let display = X11.display()
+    let root: u64 = 0
+    let child: u64 = 0
+    let rx: i32 = 0
+    let ry: i32 = 0
+    let x: i32 = 0
+    let y: i32 = 0
+    let mask: u32 = 0
+    X11.trap(display)
+    let ok = X11.pointer(X11.xdisplay(display), window, mut root, mut child, mut rx, mut ry, mut x, mut y, mut mask)
+    if X11.untrap(display) != 0 || ok == 0 {
+        watch = SkillWatch {}
+        return false
+    }
+    skill_click(mut watch, x, y, mask, now)
+}
+
+// A dismissed tooltip is not a removal. Do not rebuild a guide or write
+// progress again just because the player clicked on an unchanged socket.
+priv fn changed_panel(saved: Saved, rows: Vec<Row>) -> bool {
+    let .Some(old) = saved.scans.lookup(saved.character) else { return true }
+    if !scan_changes(saved, rows).is_empty() { return true }
+    for row in rows {
+        let seen = for previous in old {
+            if previous.title == row.title && previous.detail == row.detail { break true }
+        } else { false }
+        if !seen { return true }
+    }
+    false
+}
+
+test "only a fresh button press in Skills requests a single delayed read" {
+    let watch = SkillWatch { height: 1000 }
+    assert !skill_click(mut watch, 200, 200, 256, 0)
+    assert !skill_click(mut watch, 200, 200, 0, 1)
+    assert !skill_click(mut watch, 200, 200, 0, 400000)
+    assert !skill_click(mut watch, 200, 200, 256, 500000)
+    assert !skill_click(mut watch, 200, 200, 256, 1200000)
+    assert !skill_click(mut watch, 200, 200, 0, 1300000)
+    assert !skill_click(mut watch, 200, 200, 0, 1649999)
+    assert skill_click(mut watch, 200, 200, 0, 1650000)
+    assert !skill_click(mut watch, 200, 200, 0, 1700000)
+    for (x, y, mask) in [(900i32, 200i32, 256u32), (200, 10, 1024), (200, 500, 2048)] {
+        assert !skill_click(mut watch, x, y, mask, 1800000)
+        assert !skill_click(mut watch, x, y, 0, 1900000)
+        assert watch.due == 0
+    }
+}
+
+test "gem drags coalesce and losing focus or closing panels cancels the scan" {
+    let watch = PanelWatch { codes: [1, 2, 3, 4, 5, 6, 7], held: false }
+    for key in [1u8, 2, 3, 4, 6, 7, 0] {
+        watch.skills = SkillWatch { height: 1000, ready: true }
+        assert !skill_click(mut watch.skills, 900, 400, 256, 10)
+        assert !skill_click(mut watch.skills, 200, 400, 0, 100)
+        assert watch.skills.due == 350100
+        assert !skill_click(mut watch.skills, 200, 400, 1024, 200)
+        assert !skill_click(mut watch.skills, 900, 400, 0, 300)
+        assert watch.skills.due == 350300
+        if key == 0 { reset_panels(mut watch) }
+        else {
+            let _ = panel_step(mut watch, KeyBits { a: 1u64 << key.to_u64() }, 400)
+            let _ = panel_step(mut watch, KeyBits {}, 500)
+        }
+        assert watch.skills.height == 0 && watch.skills.due == 0
+    }
+}

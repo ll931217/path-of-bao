@@ -22,13 +22,14 @@ priv extern service Ocr {
 }
 
 // A single read of the focused game, never the root window or the second monitor.
-priv fn capture_game(expected: u64) -> u64 needs { X11, Ocr } {
+priv fn capture_game(mut expected: u64) -> u64 needs { X11, Ocr } {
     let window = X11.active(X11.screen())
     if window == 0 { return 0 }
     defer { X11.unref(window) }
     let display = X11.display()
     if expected != 0 && X11.xid(window) != expected { return 0 }
     if !game_window(display, window) { return 0 }
+    expected = X11.xid(window)
     // Wine can resize the client or reuse an XID. Ask X11 for the current bounds.
     let width: i32 = 0
     let height: i32 = 0
@@ -97,7 +98,7 @@ priv fn read_panel(frame: u64, saved: Saved, target: ScanTarget) -> Reading need
     defer { Ocr.delete(api) }
     if Ocr.init(api, 0, c"eng") != 0 { return Reading { error: "Install tesseract-data-eng to scan." } }
     let _ = Ocr.option(api, c"debug_file", c"/dev/null")
-    if target != .Skills {
+    if target == .Manual || target == .Character {
         let strip = recognize_region(api, frame, Region { x: 360, y: 188, w: 510, h: 32, threshold: 112 }, 7)
         let who = scan_profile(saved, strip)
         if !who.is_empty() || target == .Character { return Reading { name: who } }
@@ -105,7 +106,7 @@ priv fn read_panel(frame: u64, saved: Saved, target: ScanTarget) -> Reading need
     let catalog = std.json.decode<Map<str, Row>>(read_private(true, GEM_FILE)) ?? Map.new()
     if catalog.is_empty() { return Reading { error: "Run path-of-bao --fetch-gems to scan skills." } }
     let skills = recognize_region(api, frame, Region { x: 258, y: 164, w: 380, h: 1430, threshold: 85 }, 11)
-    let tooltip = if target == .Manual {
+    let tooltip = if target == .Manual || target == .SkillClick {
         recognize_region(api, frame, Region { x: 650, y: 28, w: 1700, h: 1550, threshold: 134 }, 11)
     } else { "" }
     let rows = scan_rows(catalog, skills, tooltip)

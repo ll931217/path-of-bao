@@ -27,6 +27,8 @@ pub extern service X11 {
     fn check(connection: u64, sequence: u32) -> u64 = "xcb_request_check"
     fn keycode(display: u64, symbol: u64) -> u8 = "XKeysymToKeycode"
     fn keymap(display: u64, mut bits: KeyBits) -> i32 = "XQueryKeymap"
+    fn pointer(display: u64, window: u64, mut root: u64, mut child: u64,
+        mut root_x: i32, mut root_y: i32, mut x: i32, mut y: i32, mut mask: u32) -> i32 = "XQueryPointer"
     fn root(display: u64) -> u64 = "XDefaultRootWindow"
     fn display() -> u64 = "gdk_display_get_default"
     fn xdisplay(display: u64) -> u64 = "gdk_x11_display_get_xdisplay"

@@ -69,6 +69,12 @@ priv fn scan_passives(frame: u64, mut ui: Manager, mut s: Session)
 priv fn scan_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>, target: ScanTarget)
     needs { Gtk, X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env, std.mem.Arena } {
     let manual = target == .Manual
+    let click = target == .SkillClick
+    if click && (ui.picker.needs_identity || keys.panels.skills.character != s.saved.character ||
+        keys.panels.skills.digest != s.digest) {
+        keys.panels.skills = SkillWatch {}
+        return
+    }
     if !manual && target != .Character && (ui.picker.needs_identity || s.saved.character.is_empty()) { return }
     let expected = if manual { 0 } else { keys.panels.window }
     let visible = keys.visible
@@ -76,12 +82,13 @@ priv fn scan_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map
         toggle_hud(mut ui, mut keys)
         let _ = Gtk.sleep(35000)
     }
-    let frame = capture_game(expected)
+    let frame = capture_game(mut expected)
     if visible {
         toggle_hud(mut ui, mut keys)
         if ui.picker.pending > 0 { Gtk.hide(ui.hud.progress) }
     }
     if frame == 0 {
+        keys.panels.skills = SkillWatch {}
         if manual { scan_error(ui, "Focus Path of Exile to scan.") }
         return
     }
@@ -89,7 +96,29 @@ priv fn scan_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map
     if manual || target == .Passives {
         if scan_passives(frame, mut ui, mut s) || !manual { return }
     }
+    let width = Ocr.w(frame)
+    let height = Ocr.h(frame)
+    if click && (width != keys.panels.skills.width || height != keys.panels.skills.height) {
+        keys.panels.skills = SkillWatch {}
+        return
+    }
     let result = read_panel(frame, s.saved, target)
+    if (target == .Skills || manual || click) && !ui.picker.needs_identity && !s.saved.character.is_empty() {
+        let visible_skill = for row in result.rows {
+            if row.detail == "Skill" { break true }
+        } else { false }
+        if visible_skill {
+            keys.panels.game = true
+            keys.panels.window = expected
+            keys.panels.skills = SkillWatch {
+                width, height, character: s.saved.character.clone(), digest: s.digest.clone(),
+            }
+            if click && !changed_panel(s.saved, result.rows) { return }
+        } else if click {
+            keys.panels.skills = SkillWatch {}
+            return
+        }
+    }
     // Closing a panel uses the same key. A miss should leave the current view alone.
     if !manual {
         if !result.error.is_empty() { return }
