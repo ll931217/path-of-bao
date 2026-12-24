@@ -197,6 +197,7 @@ priv fn render_panel(p: Panel, s: Session, stage: Stage) needs { Gtk, std.mem.Ar
     let row = stage.rows[s.row]
     let after = s.row + 1
     let upcoming = if after < stage.rows.len() { "NEXT   →   ${stage.rows[after].title}" } else { "End of stage" }
+    if s.record.section == EQUIPPED { Gtk.hide(p.progress) } else { Gtk.show(p.progress) }
     Gtk.text(p.section, ctext(std.text.ascii_upper_str(s.record.section)))
     Gtk.text(p.counter, ctext("$after / ${stage.rows.len()}"))
     Gtk.text(p.stage, ctext("${stage.title}  /  ${hud_identity(s)}"))
@@ -245,9 +246,11 @@ priv fn rebuild(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
     Gtk.tooltip(ui.stages, ctext(s.guide.sections[s.section].stages[s.stage].title))
     while Gtk.row(ui.list, 0) != 0 { Gtk.destroy(Gtk.row(ui.list, 0)) }
     ui.checks.clear()
-    for row in s.guide.sections[s.section].stages[s.stage].rows {
+    let rows = s.guide.sections[s.section].stages[s.stage].rows
+    for i in 0..rows.len() {
+        let row = rows[i]
         let line = Gtk.box_new(0, 16)
-        let number = ui.checks.len() + 1
+        let number = i + 1
         let index = styled(Gtk.label(ctext(if number < 10 { "0$number" } else { "$number" })), c"index")
         Gtk.valign(index, 1)
         Gtk.add(line, index)
@@ -255,18 +258,20 @@ priv fn rebuild(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
         Gtk.pack(line, content, 1, 1, 0)
         let title = label(content, row.title, "row-title", true)
         if !row.detail.is_empty() { let _ = label(content, row.detail, "muted", true) }
+        Gtk.add(ui.list, line)
+        if s.record.section == EQUIPPED { continue }
         let check = Gtk.switch_new()
         Gtk.valign(check, 3)
         Gtk.mnemonic(title, check)
         Gtk.add(line, check)
         ui.checks.push(check)
-        Gtk.add(ui.list, line)
     }
     Gtk.show(ui.guide)
     reveal_section(mut ui.animation)
 }
 
 priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
+    ui.picker.pending = -1
     let total = ui.checks.len()
     ui.marked.clear()
     let checked: u64 = 0
@@ -276,8 +281,14 @@ priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
         if enabled { checked += 1 }
         Gtk.set_checked(ui.checks[i], if enabled { 1 } else { 0 })
     }
-    Gtk.text(ui.count, ctext("$checked / $total CHECKED"))
-    animate_progress(mut ui.animation, checked.to_f64() / total.to_f64())
+    if s.record.section == EQUIPPED {
+        Gtk.text(ui.count, c"SNAPSHOT")
+        Gtk.hide(ui.progress)
+    } else {
+        Gtk.show(ui.progress)
+        Gtk.text(ui.count, ctext("$checked / $total CHECKED"))
+        animate_progress(mut ui.animation, checked.to_f64() / total.to_f64())
+    }
     let target = Gtk.row(ui.list, s.row.to_i32())
     Gtk.select(ui.list, target)
     Gtk.focus(target)

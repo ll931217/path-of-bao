@@ -64,6 +64,7 @@ priv fn toggle_hud(mut ui: Manager, mut keys: Hotkeys) needs { Gtk, X11 } {
     let show = Gtk.visible(ui.hud.window) == 0
     if set_hud(mut keys, ui.hud.window, show) {
         if show { reveal_hud(mut ui.animation) }
+        if show && ui.checks.is_empty() { Gtk.hide(ui.hud.progress) }
         Gtk.button_text(ui.toggle, if show { c"HIDE OVERLAY" } else { c"SHOW OVERLAY" })
     } else {
         message(ui, c"Overlay unavailable. Check X11 shortcuts and close other instances.", true)
@@ -133,11 +134,13 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
         return
     }
     let key = poll_key(mut keys)
+    if login_key(mut ui, mut s, mut keys, key, names) { return }
     if s.guide.sections.is_empty() {
         if key == "b" { message(ui, c"Import a guide first.", true) }
         return
     }
     if clicked(ui.toggle) || key == "b" {
+        if ui.picker.pending > 0 { update_view(mut ui, s) }
         toggle_hud(mut ui, mut keys)
         return
     }

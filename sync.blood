@@ -1,0 +1,115 @@
+namespace bao
+
+priv fn show_prompt(ui: Manager) needs { Gtk, std.mem.Arena } {
+    let who = ui.picker.names[ui.picker.pending.to_u64()]
+    let total = ui.picker.names.len() - 1
+    Gtk.hide(ui.hud.progress)
+    Gtk.text(ui.hud.section, c"LOGIN")
+    Gtk.text(ui.hud.counter, ctext("${ui.picker.pending} / $total"))
+    Gtk.text(ui.hud.stage, c"Which character are you playing?")
+    Gtk.text(ui.hud.title, ctext(who))
+    Gtk.text(ui.hud.detail, c"")
+    Gtk.min_height(ui.hud.scroll, 1)
+    Gtk.resize(ui.hud.window, 382, 1)
+    Gtk.text(ui.hud.upcoming, c"Ctrl+Alt  ← →  Choose   Enter  Confirm")
+}
+
+priv fn prompt_login(mut ui: Manager, keys: Hotkeys) needs { Gtk, std.mem.Arena } {
+    if !keys.visible || ui.picker.names.len() < 2 {
+        message(ui, c"Login detected. Choose the active character or link a current character export.", false)
+        return
+    }
+    ui.picker.pending = std.num.max(1, ui.picker.person)
+    show_prompt(ui)
+    message(ui, c"Login detected. Confirm your character on the overlay or use the character picker.", false)
+}
+
+priv fn login_key(mut ui: Manager, mut s: Session, mut keys: Hotkeys, key: str, names: Map<str, str>)
+    -> bool needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
+    if ui.picker.pending < 1 || key.is_empty() { return false }
+    let count = ui.picker.names.len().to_i32() - 1
+    if key == "Left" || key == "Right" {
+        let step = if key == "Right" { 1 } else { count - 1 }
+        ui.picker.pending = 1 + (ui.picker.pending - 1 + step) % count
+        show_prompt(ui)
+        return true
+    }
+    let who = ui.picker.names[ui.picker.pending.to_u64()].clone()
+    ui.picker.pending = -1
+    if key == "Return" {
+        choose_character(mut ui, mut s, mut keys, who, names)
+        return true
+    }
+    update_view(mut ui, s)
+    message(ui, c"Kept the previous character.", false)
+    false
+}
+
+priv fn receive_snapshot(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>,
+    move link: GearLink, move snap: Snapshot, manual: bool)
+    needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
+    let follow = manual || (s.saved.follow && snap.current)
+    let name = apply_snapshot(mut s.saved, move link, move snap)
+    ui.picker.warned = false
+    if !follow && name != s.saved.character {
+        let pending = ui.picker.pending
+        refresh_picker(mut ui.picker, s)
+        if pending > 0 {
+            ui.picker.pending = pending
+            show_prompt(ui)
+        }
+        save_progress(ui, mut s)
+        return
+    }
+    let profile = s.saved.profiles.get(name) ?? Character {}
+    if !display_selection(mut ui, mut s, mut keys, name, profile.selected, names) { return }
+    if manual {
+        select_section(mut s, s.guide.sections.len() - 1)
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        message(ui, c"Linked export. Equipped shows a snapshot and updates when the file changes.", false)
+        save_progress(ui, mut s)
+    }
+}
+
+priv fn link_gems(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
+    needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
+    let path = choose_path(ui.window, "gems", s.saved.link.path)
+    if Gtk.visible(ui.window) == 0 || path.is_empty() { return }
+    if path == "unlink" {
+        if ui.picker.pending > 0 { update_view(mut ui, s) }
+        s.saved.link = GearLink {}
+        refresh_picker(mut ui.picker, s)
+        message(ui, c"Stopped watching. The last saved snapshots remain available.", false)
+        save_progress(ui, mut s)
+        return
+    }
+    let .Some(link) = read_link(path) else {
+        message(ui, c"Choose a regular character export up to 8 MiB.", true)
+        return
+    }
+    let .Some(snap) = read_snapshot(link, s.saved.character) else {
+        message(ui, c"Use a character JSON or select a character and link a PoB export with one active skill set.", true)
+        return
+    }
+    receive_snapshot(mut ui, mut s, mut keys, names, move link, move snap, true)
+}
+
+// Poll only the chosen file. A transient partial write must never erase an existing loadout.
+priv fn check_link(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
+    -> bool needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
+    if s.saved.link.path.is_empty() { return false }
+    if read_link(s.saved.link.path) is .Some(link) {
+        if link.modified == s.saved.link.modified && link.inode == s.saved.link.inode { return false }
+        if read_snapshot(link, s.saved.link.owner) is .Some(snap) {
+            let current = snap.current && s.saved.follow
+            receive_snapshot(mut ui, mut s, mut keys, names, link.clone(), snap.clone(), false)
+            return current
+        }
+    }
+    if !ui.picker.warned {
+        message(ui, c"Linked export unavailable or incomplete. Showing the previous snapshot.", true)
+        ui.picker.warned = true
+    }
+    false
+}

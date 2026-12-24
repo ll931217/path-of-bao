@@ -5,6 +5,7 @@ priv struct Picker {
     names: Vec<str> = [], builds: Vec<str> = [],
     person: i32 = -1, selected: i32 = -1,
     tracker: Tracker = Tracker {},
+    gems: u64, pending: i32 = -1, warned: bool = false,
 }
 
 // Constrain the closed selector, while the popup can show full character and guide names.
@@ -15,30 +16,32 @@ priv fn selector() -> u64 needs { Gtk } {
     if renderer != 0 { Gtk.set_setting(renderer, c"ellipsize", 3, 0) }
     Gtk.free_list(cells)
     Gtk.popup_width(combo, 0)
-    Gtk.request(combo, 155, -1)
+    Gtk.request(combo, 130, -1)
     combo
 }
 
 priv fn make_picker(body: u64) -> Picker needs { Gtk } {
-    let line = Gtk.box_new(0, 10)
+    let line = Gtk.box_new(0, 8)
     Gtk.add(body, line)
     let character = selector()
     let add = Gtk.toggle(c"+ NEW")
     let build = selector()
+    let gems = Gtk.toggle(c"LINK GEMS")
     let follow = Gtk.switch_new()
     Gtk.tooltip(character, c"Character and last known level")
     Gtk.tooltip(add, c"Add a character by name")
     Gtk.tooltip(build, c"Choose a saved build. + starts separate progress for this character.")
-    Gtk.tooltip(follow, c"Follow saved characters on level-up in Client.txt")
+    Gtk.tooltip(follow, c"Detect logins and level-ups. Follow fresh current-character exports.")
     Gtk.valign(follow, 3)
     Gtk.add(line, styled(Gtk.label(c"CHARACTER"), c"muted"))
     Gtk.pack(line, character, 1, 1, 0)
     Gtk.add(line, add)
     Gtk.add(line, styled(Gtk.label(c"BUILD"), c"muted"))
     Gtk.pack(line, build, 1, 1, 0)
+    Gtk.add(line, gems)
     Gtk.add(line, styled(Gtk.label(c"FOLLOW"), c"muted"))
     Gtk.add(line, follow)
-    Picker { character, add, build, follow }
+    Picker { character, add, build, follow, gems }
 }
 
 priv fn short_text(value: str, limit: u64) -> str {
@@ -55,6 +58,8 @@ priv fn hud_identity(s: Session) -> str {
 }
 
 priv fn refresh_picker(mut p: Picker, s: Session) needs { Gtk, std.mem.Arena } {
+    p.pending = -1
+    Gtk.tooltip(p.gems, ctext(if s.saved.link.path.is_empty() { "Link a character JSON or a PoB character export for the selected profile" } else { "Watching ${s.saved.link.path}. Click to change or stop." }))
     Gtk.clear(p.character)
     Gtk.clear(p.build)
     p.names = [""]
@@ -122,6 +127,7 @@ priv fn new_character(parent: u64) -> str needs { Gtk } {
 priv fn display_selection(mut ui: Manager, mut s: Session, mut keys: Hotkeys, name: str, digest: str, names: Map<str, str>)
     -> bool needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
     if !switch_guide(mut s, name, digest, names) {
+        if ui.picker.pending > 0 && !s.guide.sections.is_empty() { update_view(mut ui, s) }
         refresh_picker(mut ui.picker, s)
         message(ui, c"Saved build unavailable. Reimport its source to restore it.", true)
         return false
@@ -153,6 +159,10 @@ priv fn choose_character(mut ui: Manager, mut s: Session, mut keys: Hotkeys, nam
 
 priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
     -> bool needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
+    if clicked(ui.picker.gems) {
+        link_gems(mut ui, mut s, mut keys, names)
+        return true
+    }
     if clicked(ui.picker.add) {
         let typed = new_character(ui.window)
         if typed.is_empty() || Gtk.visible(ui.window) == 0 { return true }
@@ -183,6 +193,7 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     }
     let follow = Gtk.checked(ui.picker.follow) != 0
     if follow != s.saved.follow {
+        if ui.picker.pending > 0 { update_view(mut ui, s) }
         s.saved.follow = follow
         if follow_stage(mut s) {
             rebuild(mut ui, s)
@@ -191,7 +202,7 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
         if follow && ui.picker.tracker.inode == 0 {
             message(ui, c"Log unavailable. Set BAO_CLIENT_LOG to the full path of Client.txt.", true)
         } else {
-            message(ui, if follow { c"Following saved characters on level-up. Select manually after login." } else { c"Manual character selection." }, false)
+            message(ui, if follow { c"Following logins, updated character exports and level-ups." } else { c"Manual character selection." }, false)
         }
         save_progress(ui, mut s)
     }
@@ -199,7 +210,13 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     if now < ui.picker.tracker.next { return false }
     ui.picker.tracker.next = now + 2_000_000
     let name = read_levels(mut ui.picker.tracker, mut s.saved)
-    if name.is_empty() { return false }
+    let login = ui.picker.tracker.login
+    ui.picker.tracker.login = false
+    if check_link(mut ui, mut s, mut keys, names) { return true }
+    if name.is_empty() {
+        if login && s.saved.follow { prompt_login(mut ui, keys) }
+        return false
+    }
     if s.saved.follow && name != s.saved.character {
         choose_character(mut ui, mut s, mut keys, name, names)
     } else {
