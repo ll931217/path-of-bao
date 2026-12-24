@@ -1,0 +1,48 @@
+namespace bao
+
+test "two builds per character, shared sources, separate progress and safe reloads" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("bao-library")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let env = std.sys.EnvMap.from([("HOME", tmp.path().clone())])?
+        provide { std.sys.Env.Fixed(move env) } {
+            let first = r#"{"name":"Bow","passives":["a","b"]}"#
+            let other = r#"{"name":"Staff","passives":["c"]}"#
+            let s = Session { saved: load_saved() ?? Saved {} }
+            assert register_character(mut s.saved, "Hero")
+            assert !register_character(mut s.saved, "hero")
+            assert register_character(mut s.saved, "第二")
+            assert !register_character(mut s.saved, "../bad")
+            for text in [first.clone(), other.clone()] {
+                assert archive(text)
+                activate(mut s, load_guide(text, Map.new()) ?? Guide {}, text)
+            }
+            let a = source_digest(first)
+            let b = source_digest(other)
+            assert switch_guide(mut s, "Hero", a, Map.new())
+            navigate(mut s, "Down")
+            navigate(mut s, "Return")
+            assert switch_guide(mut s, "第二", "", Map.new())
+            assert s.guide.sections.is_empty()
+            assert switch_guide(mut s, "第二", a, Map.new())
+            assert !done(s, 1) && s.row == 0
+            assert switch_guide(mut s, "第二", b, Map.new())
+            assert write_state(std.json.encode(s.saved))
+            let restored = Session { saved: load_saved() ?? Saved {} }
+            assert restored.saved.profiles.get("第二")?.selected == b
+            assert restored.saved.profiles.get("Hero")?.selected == a
+            assert switch_guide(mut restored, "Hero", a, Map.new())
+            assert restored.row == 1 && done(restored, 1)
+            assert switch_guide(mut restored, "Hero", b, Map.new())
+            assert !done(restored, 0)
+            assert restored.saved.library.len() == 2
+            assert !switch_guide(mut restored, "Hero", "../state", Map.new())
+            assert restored.digest == b
+            assert save_private(false, "$a.guide", other)
+            assert !switch_guide(mut restored, "第二", a, Map.new())
+            assert restored.saved.character == "Hero"
+            assert write_state("broken")
+            assert load_saved().is_none()
+        }
+    }
+}

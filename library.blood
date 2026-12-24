@@ -1,0 +1,76 @@
+namespace bao
+
+priv fn valid_character(name: str) -> bool {
+    if name.is_empty() || name.len() > 128 || name.trim() != name { return false }
+    for c in name.chars() {
+        if c <= 32 || c == 127 || c == '/' || c == '\\' || c == ':' { return false }
+    }
+    true
+}
+
+priv fn profile_name(saved: Saved, name: str) -> str {
+    let folded = std.text.lower(name)
+    for key in saved.profiles.keys_view() {
+        if std.text.lower(key) == folded { return key.clone() }
+    }
+    name.clone()
+}
+
+priv fn register_character(mut saved: Saved, name: str) -> bool {
+    if !valid_character(name) || saved.profiles.contains(profile_name(saved, name)) { return false }
+    saved.profiles.insert(name.clone(), Character {})
+    true
+}
+
+priv fn source_digest(text: str) -> str { std.enc.hex_str(std.crypto.sha256(text)) }
+
+priv fn archived(digest: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    if digest.len() != 64 { return "" }
+    for c in digest.chars() {
+        if !(c >= 'a' && c <= 'f') && !(c >= '0' && c <= '9') { return "" }
+    }
+    let text = read_private(false, "$digest.guide")
+    if source_digest(text) != digest { return "" }
+    text
+}
+
+// A guide is immutable. Only small character records are rewritten during navigation.
+priv fn archive(text: str) -> bool needs { std.sys.Env, std.sys.Fs } {
+    let clean = strip_bom(text)
+    if clean.is_empty() || clean.len() > 8_388_608 { return false }
+    let digest = source_digest(clean)
+    archived(digest) == clean || save_private(false, "$digest.guide", clean)
+}
+
+priv fn load_saved() -> Option<Saved> needs { std.sys.Env, std.sys.Fs } {
+    let dir = app_dir(false)
+    if dir.is_empty() { return .None }
+    if !(std.sys.Fs.exists("$dir/state.json") ?? return .None) { return .Some(Saved {}) }
+    try std.json.decode<Saved>(read_state())
+}
+
+priv fn switch_guide(mut s: Session, name: str, digest: str, names: Map<str, str>)
+    -> bool needs { std.sys.Env, std.sys.Fs } {
+    if !name.is_empty() && !s.saved.profiles.contains(name) { return false }
+    let source = archived(digest)
+    let guide = if digest.is_empty() { Guide {} } else {
+        if !s.saved.library.contains(digest) { return false }
+        let .Some(parsed) = load_guide(source, names) else { return false }
+        parsed
+    }
+    remember(mut s)
+    s.saved.character = name.clone()
+    s.digest = ""
+    if digest.is_empty() {
+        s.guide = Guide {}
+        s.record = Record {}
+        s.saved.source = ""
+        s.section = 0
+        s.stage = 0
+        s.row = 0
+    } else {
+        activate(mut s, move guide, source)
+        s.saved.source = ""
+    }
+    true
+}

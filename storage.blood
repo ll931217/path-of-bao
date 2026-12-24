@@ -44,7 +44,7 @@ priv fn read_state() -> str needs { std.sys.Fs, std.sys.Env } {
 }
 
 priv fn write_state(text: str) -> bool needs { std.sys.Fs, std.sys.Env } {
-    save_private(false, "state.json", text)
+    text.len() <= 64 * 1024 * 1024 && save_private(false, "state.json", text)
 }
 
 priv const CACHE_FILE: str = "poe2-1.0.json"
