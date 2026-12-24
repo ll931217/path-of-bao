@@ -1,0 +1,110 @@
+namespace bao
+
+@derive(std.Json)
+pub struct Loadout { pub label: str, pub rows: Vec<Row> = [] }
+
+priv struct Snapshot {
+    name: str,
+    level: u64 = 0,
+    role: str = "",
+    current: bool = false,
+    gems: Loadout,
+}
+
+priv fn item_title(item: std.json.Cursor) -> str fails { std.json.Bad, InvalidGuide } {
+    let title = field_text(item, "typeLine")?.trim()
+    if title.is_empty() { title = field_text(item, "baseType")?.trim() }
+    if title.is_empty() || title.len() > 180 { fail InvalidGuide {} }
+    if item.get_field("properties")? is .Some(props) {
+        let properties = props
+        while properties.next_elem()? is .Some(prop) {
+            if field_text(prop, "name")? != "Level" { continue }
+            let values = prop.field("values")?
+            let .Some(pair) = values.next_elem()? else { break }
+            if pair.next_elem()? is .Some(first) {
+                let text = first.as_str()?
+                if text.len() <= 32 && !text.contains("\0") { title.push(" $text") }
+            }
+            break
+        }
+    }
+    title
+}
+
+// Get Character returns a character object. Planner files instead describe target skills.
+priv fn character_snapshot(text: str) -> Snapshot fails { std.json.Bad, InvalidGuide } {
+    let doc = std.json.Cursor.new(text)
+    let .Some(root) = doc.next_doc()? else { fail InvalidGuide {} }
+    let obj = root.field("character")?
+    let name = field_text(obj, "name")?
+    let role = field_text(obj, "class")?
+    let level = obj.field("level")?.as_u64()?
+    if !valid_character(name) || role.len() > 80 || level == 0 || level > 100 { fail InvalidGuide {} }
+    for flag in ["deleted", "expired"] {
+        if obj.get_field(flag)? is .Some(value) && value.as_bool()? { fail InvalidGuide {} }
+    }
+    let current = if obj.get_field("current")? is .Some(value) { value.as_bool()? } else { false }
+    let skills = obj.field("skills")?
+    let gems = Loadout { label: "Character snapshot" }
+    while skills.next_elem()? is .Some(item) {
+        if gems.rows.len() >= 64 { fail InvalidGuide {} }
+        let title = item_title(item)?
+        let linked: Vec<str> = []
+        if item.get_field("socketedItems")? is .Some(items) {
+            let list = items
+            while list.next_elem()? is .Some(gem) {
+                if linked.len() >= 12 { fail InvalidGuide {} }
+                linked.push(item_title(gem)?)
+            }
+        }
+        gems.rows.push(Row { title, detail: std.text.join(linked, " · ") })
+    }
+    if !doc.at_end() { fail InvalidGuide {} }
+    Snapshot { name, level, role, current, gems: move gems }
+}
+
+// PoB exports can contain multiple plans. Only accept a single identifiable active set.
+priv fn pob_snapshot(text: str, name: str) -> Option<Snapshot> {
+    if !valid_character(name) { return .None }
+    let nodes = elements(text) ?? return .None
+    let gems = Loadout { label: "PoB snapshot" }
+    for id in nodes[0].children {
+        if nodes[id].tag != "Skills" { continue }
+        let sets = groups(nodes, id, "SkillSet")
+        let selected = nodes[id].attrs.get("activeSkillSet") ?? ""
+        let matched = false
+        for set in sets {
+            if sets.len() > 1 && (selected.is_empty() || (nodes[set].attrs.get("id") ?? "") != selected) { continue }
+            if matched { return .None }
+            matched = true
+            for index in nodes[set].children {
+                let group = nodes[index]
+                if group.tag != "Skill" || (group.attrs.get("enabled") ?? "") == "false" || (group.attrs.get("removed") ?? "") == "true" { continue }
+                let row = Row { title: "" }
+                let linked: Vec<str> = []
+                for child in group.children {
+                    if nodes[child].tag != "Gem" { continue }
+                    let gem = gem_title(nodes[child])
+                    if gem.is_empty() { continue }
+                    if gem.len() > 256 || linked.len() >= 12 { return .None }
+                    if row.title.is_empty() { row.title = move gem } else { linked.push(move gem) }
+                }
+                if row.title.is_empty() { continue }
+                if gems.rows.len() >= 64 { return .None }
+                row.detail = std.text.join(linked, " · ")
+                gems.rows.push(move row)
+            }
+        }
+    }
+    if gems.rows.is_empty() { return .None }
+    .Some(Snapshot { name: name.clone(), gems: move gems })
+}
+
+priv fn parse_snapshot(text: str, character: str) -> Option<Snapshot> {
+    if text.len() > 8_388_608 { return .None }
+    let input = strip_bom(text)
+    if input.starts_with("{") { return try character_snapshot(input) }
+    if input.starts_with("<") { return pob_snapshot(input, character) }
+    let bytes = decode(input) ?? return .None
+    pob_snapshot(std.text.from_utf8(bytes) ?? return .None, character)
+}

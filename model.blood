@@ -1,5 +1,6 @@
 namespace bao
 
+@derive(std.Json)
 pub struct Row { pub title: str, pub detail: str = "" }
 pub struct Stage { pub title: str, pub rows: Vec<Row> = [] }
 pub struct Section { pub title: str, pub stages: Vec<Stage> = [] }

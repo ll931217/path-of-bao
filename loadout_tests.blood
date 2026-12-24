@@ -1,0 +1,27 @@
+namespace bao
+
+test "PoE2 character skill groups keep socketed gems separate from gear, plans and inventory" {
+    let json = r#"{"character":{"name":"Storm","class":"Monk","level":43,"current":true,"skills":[{"typeLine":"Ice Strike","properties":[{"name":"Level","values":[["12",0]]}],"socketedItems":[{"typeLine":"Rage"},{"baseType":"Cold Infusion"}]},{"typeLine":"Herald of Ice"}],"inventory":[{"typeLine":"Not equipped"}]}}"#
+    let snap = character_snapshot(json)?
+    assert snap.current && snap.name == "Storm" && snap.level == 43
+    assert snap.gems.rows.len() == 2
+    assert snap.gems.rows[0].title == "Ice Strike 12"
+    assert snap.gems.rows[0].detail == "Rage · Cold Infusion"
+    assert snap.gems.rows[1].detail.is_empty()
+    assert parse_snapshot(json.replace("skills", "absent"), "Storm").is_none()
+    assert parse_snapshot(json.replace("current", "deleted"), "Storm").is_none()
+    assert parse_snapshot(r#"{"name":"Plan","skills":[{"id":"IceStrike"}]}"#, "Storm").is_none()
+    let empty = character_snapshot(r#"{"character":{"name":"Storm","level":43,"skills":[]}}"#)?
+    assert !empty.current && empty.gems.rows.is_empty()
+}
+
+test "PoB snapshots require a character and unambiguous active skills" {
+    let xml = r#"<PathOfBuilding2><Build/><Skills activeSkillSet="2"><SkillSet id="1"><Skill><Gem nameSpec="Arc"/></Skill></SkillSet><SkillSet id="2"><Skill label="Main"><Gem nameSpec="Ice Strike" level="12"/><Gem nameSpec="Rage"/><Gem nameSpec="Off" enabled="false"/></Skill></SkillSet></Skills></PathOfBuilding2>"#
+    assert parse_snapshot(xml, "").is_none()
+    assert parse_snapshot(xml.replace("activeSkillSet", "ignored"), "Storm").is_none()
+    let code = std.enc.base64_str(std.compress.deflate.deflate_zlib(xml), .Url)
+    let .Some(snap) = parse_snapshot(code, "Storm") else { assert false; return }
+    assert !snap.current && snap.name == "Storm" && snap.gems.rows.len() == 1
+    assert snap.gems.rows[0].title == "Ice Strike 12"
+    assert snap.gems.rows[0].detail == "Rage"
+}
