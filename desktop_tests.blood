@@ -1,12 +1,14 @@
 namespace bao
 
 priv extern service DisplayTest {
+    fn offscreen() -> u64 = "gtk_offscreen_window_new"
+    fn frame(window: u64) -> u64 = "gtk_offscreen_window_get_pixbuf"
     fn copy(board: u64, text: std.ffi.CStr, bytes: i32) = "gtk_clipboard_set_text"
     fn rectangles(display: u64, xid: u64, kind: i32, mut count: i32, mut ordering: i32) -> u64 = "XShapeGetRectangles"
 }
 
 test "Xvfb clipboard guide, navigation and click-through HUD" {
-    provide { std.sys.Host, Gtk, X11, DisplayTest, std.mem.Arena } {
+    provide { std.sys.Host, Gtk, X11, Ocr, std.Unsafe, DisplayTest, std.mem.Arena } {
         // Opt in only on a disposable display. This test takes the clipboard and grabs keys.
         if (std.sys.Env.var("BAO_TEST_X11") ?? "") != "1" { return }
         Gtk.backends(c"x11")
@@ -132,7 +134,38 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             assert restored.loadouts.get("Caster")?.rows[0].title == "Spark"
             assert restored.link.path == file && restored.character == "Caster"
             toggle_hud(mut ui, mut keys)
+
+            // A fresh login invalidates the old identity even with the HUD hidden.
+            prompt_login(mut ui, keys)
+            let seen = Reading { rows: [Row { title: "Stormcaller Arrow", detail: "Skill" }] }
+            apply_reading(mut ui, mut s, mut keys, names, seen.clone())
+            assert s.saved.scans.is_empty() && ui.picker.needs_identity
+            apply_reading(mut ui, mut s, mut keys, names, Reading { name: "Caster" })
+            assert !ui.picker.needs_identity
+            apply_reading(mut ui, mut s, mut keys, names, move seen)
+            assert s.record.section == EQUIPPED && s.stage == 1
+            assert s.saved.link.path == file && s.saved.loadouts.get("Caster")?.rows[0].title == "Spark"
+            apply_reading(mut ui, mut s, mut keys, names, Reading { error: "No match" })
+            assert s.saved.scans.get("Caster")?[0].title == "Stormcaller Arrow"
+            assert s.record.checked.is_empty()
         }
+        // Exercise the real OCR pipeline with an offscreen label, independent of the user's desktop.
+        let panel = DisplayTest.offscreen()
+        let fixed = Gtk.fixed()
+        Gtk.add(panel, fixed)
+        Gtk.size(panel, 1600, 1000)
+        Gtk.put(fixed, styled(Gtk.label(c"Lightning Arrow"), c"heading"), 145, 200)
+        Gtk.show(panel)
+        while Gtk.pending() != 0 { let _ = Gtk.iterate(0) }
+        let image = DisplayTest.frame(panel)
+        assert image != 0
+        let api = Ocr.create()
+        assert api != 0 && Ocr.init(api, 0, c"eng") == 0
+        let text = recognize_region(api, image, Region { x: 258, y: 164, w: 380, h: 1430, threshold: 85 }, 11)
+        Ocr.delete(api)
+        X11.unref(image)
+        Gtk.destroy(panel)
+        assert scan_label(text).contains("lightningarrow")
         close_hotkeys(mut keys)
         Gtk.destroy(ui.hud.window)
         Gtk.destroy(ui.window)

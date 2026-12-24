@@ -1,10 +1,10 @@
 # Path of Bao
 
-Follow a Path of Building guide in a click-through GTK overlay on Linux with i3 and X11. The application and its tests are written in [Blood](https://github.com/anomalyco/blood). One native executable decodes guides locally, manages files and calls GTK3, Xlib and XCB directly. The overlay never reads game memory or sends game input.
+Follow a Path of Building guide in a click-through GTK overlay on Linux with i3 and X11. The application and its tests are written in [Blood](https://github.com/anomalyco/blood). One native executable decodes guides locally, manages files and calls GTK3, Xlib, XCB and Tesseract directly. The overlay never reads game memory or sends game input.
 
 ## Run
 
-On Arch, install `clang`, `gtk3`, `fontconfig`, `libx11`, `libxcb` and `libxext`. Install [Blood](https://github.com/anomalyco/blood#get-started) and ensure `blood` is on PATH. The manifest pins 0.0.22.
+On Arch, install `clang`, `gtk3`, `fontconfig`, `libx11`, `libxcb`, `libxext`, `tesseract`, `tesseract-data-eng` and `curl`. Install [Blood](https://github.com/anomalyco/blood#get-started) and ensure `blood` is on PATH. The manifest pins 0.0.22.
 
 ```sh
 blood build -o path-of-bao
@@ -12,12 +12,13 @@ install -Dm644 -t "${XDG_DATA_HOME:-$HOME/.local/share}/path-of-bao/fonts" asset
 install -Dm644 assets/icon.svg "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/path-of-bao.svg"
 gtk-update-icon-cache -ft "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
 ./path-of-bao --fetch-tree
+./path-of-bao --fetch-gems
 ./path-of-bao
 ```
 
 The app loads Anton and OpenMono privately from the data directory and falls back to system fonts if needed. The bundled fonts were decompressed from [Blood’s site assets](https://github.com/anomalyco/blood/tree/625e8c74f8938a2f727e59770f5039bdccac9a8c/site/vendor/landing-base/public/fonts). Their SIL Open Font Licenses are in `assets/fonts`.
 
-The optional `--fetch-tree` command uses `curl` to download the [PoB2 1.0 passive tree](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/1_0/tree.json), verify the download with Blood and cache node names. Other tree versions, PoE1 and unknown nodes show IDs. All other functions work offline.
+The optional `--fetch-tree` command uses `curl` to download the [PoB2 1.0 passive tree](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/1_0/tree.json), verify the download with Blood and cache node names. Other tree versions, PoE1 and unknown nodes show IDs. Run `--fetch-gems` once to verify and cache the [PoB2 1.0 gem names](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/Data/Gems.lua) for skill scans. Both downloads are pinned and hash-checked. Scanning and following characters work offline.
 
 Open the manager on a separate workspace or monitor and leave it running. Copy the export code from Path of Building and click **Paste PoB code**. This also accepts long or multiline exports. Links require the underlying code. **Open build** also accepts local XML, text codes and PoE2 planner files. To start with a specific guide, use `./path-of-bao --hud "/path/to/guide.build"`.
 
@@ -31,15 +32,27 @@ The progress bar and guide transitions use [Blood’s motion library](https://gi
 
 At startup and when selecting **Game folder**, Path of Bao reads PoE2’s `active_builds` from `poe2_production_Config.ini`. It imports available local files from `BuildPlanner` and keeps the characters even when their files are missing. Choosing another guide overrides the planner selection. These actions leave the game files untouched.
 
-**Follow** is optional. The app reads the last 4 MiB of the client log for known characters’ last observed levels and classes, then checks new lines every two seconds. For the Lutris layout it looks for `logs/Client.txt` in the Wine prefix. Override the path with `BAO_CLIENT_LOG=/absolute/path/to/Client.txt`. Only English system level-up lines are recognized. The app saves the resulting levels and classes, never the log or chat.
+**Follow** is optional. The app reads the last 4 MiB of the client log for known characters’ last observed levels and classes, then checks new lines every two seconds. For the Lutris layout it looks for `logs/Client.txt` in the Wine prefix. Override the path with `BAO_CLIENT_LOG=/absolute/path/to/Client.txt`. Detection uses English system messages. The app saves the resulting levels and classes, never the log or chat.
 
-With Follow on, a new level-up for a saved character switches to their build. The highest matching level label in the current section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Historical level messages never switch profiles.
+With Follow on, a fresh level-up or death notice for a saved character switches to their build. The highest matching level label in the current section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Historical messages never switch profiles.
 
 ## Login and equipped gems
 
-Enable **Follow** and show the overlay before logging in. When the English PoE2 log records a login connection followed by the first instance, the HUD asks which saved character you chose. Hold **Ctrl+Alt**, cycle with **Left / Right**, and press **Enter** to confirm. With the HUD hidden, use the manager’s character picker. A zone change alone won't trigger the prompt. If you change characters without reconnecting to the login server, use the picker.
+Enable **Follow** and show the overlay before logging in. When the English PoE2 log records a login connection followed by the first instance, the HUD asks which saved character you chose. Scan your character as described below or hold **Ctrl+Alt**, cycle with **Left / Right** and press **Enter** to confirm. With the HUD hidden, use the manager’s character picker. A zone change alone won't trigger the prompt. If you change characters without reconnecting to the login server, use the picker.
 
-The login lines do not include your name or equipped gems. Direct account access requires [a registered GGG application](https://www.pathofexile.com/developer/docs). Path of Bao works locally and does not ask for credentials. **Link gems** watches one file at a time and stores a separate read-only **Equipped** snapshot for each character.
+The login lines do not include your name or equipped gems. Direct account access requires [a registered GGG application](https://www.pathofexile.com/developer/docs). Path of Bao works locally and does not ask for credentials.
+
+### Scan the focused game
+
+1. Save the exact name of each character in the manager. Open the in-game **Character** panel and press **Ctrl+Alt+G**. A unique match selects that profile and its last build. After a detected login, confirm or scan your character before scanning skills. A matching level-up or death also resolves the login automatically with Follow enabled.
+2. Open **Skills** and press **Ctrl+Alt+G** again. **Equipped → Last scan** shows the recognized names for the selected character. Hover a support gem so its tooltip is visible and scan again to include its name. Each successful skills scan replaces just the previous scan for that character. An empty result leaves it intact.
+3. Check the result against the panel. The scanner expects English text, Latin character names of at least three letters or digits, and the default left-side keyboard and mouse layout. UI scaling, letterboxing, scrolling and obscured text can cause misses. Icons alone cannot identify supports. The scan does not infer support tiers, levels or links. Use a linked export for those details.
+
+The shortcut works even with the HUD hidden. Following [GGG’s overlay rules](https://www.pathofexile.com/developer/docs), the app takes a single in-memory capture of the focused game window per manual press. It briefly hides the HUD to keep it out of the image. It saves only matched names and their categories. Screenshots and raw OCR text are never stored or uploaded. Login and log events never trigger a capture.
+
+### Link a character export
+
+**Link gems** watches one file at a time and stores a separate read-only **Equipped** snapshot for each character.
 
 - **Path of Building 2** — Import your actual character into PoB, save the XML or put its exported code in a text file, select the matching character in Path of Bao and click **Link gems**. Choose that file. The active skill set stays bound to this character. Refresh the character in PoB and save to the same path to update. A planned guide can look identical to a character export, so only link a build that reflects what you have equipped.
 - **Character JSON** — If you already have a local [Get Character response](https://www.pathofexile.com/developer/docs/reference#characters) for PoE2, choose its JSON file. The initial link opens the named character. On subsequent file changes, **Follow** switches profiles automatically when `character.current` is true. The file must include `character.skills`, with supports inside each skill’s `socketedItems`. An external source must keep this file up to date. Path of Bao does not fetch it.
@@ -53,6 +66,7 @@ Switch to the game and press **Ctrl+Alt+B**. The overlay appears on the visible 
 | Hold Ctrl+Alt and press | Action |
 | --- | --- |
 | B | Show or hide the overlay |
+| G | Scan Character or Skills once in the focused game |
 | Left / Right | Cycle guide sections and equipped snapshots |
 | Page Up / Page Down | Change the selected section's stage |
 | Up / Down | Move between entries |
@@ -79,4 +93,4 @@ blood check && blood lint && blood build -o path-of-bao
 BAO_TEST_X11=1 xvfb-run -a blood test --engine native
 ```
 
-The desktop test needs a disposable X11 display. It takes the clipboard and grabs shortcuts to verify import, progress, login confirmation, snapshot refresh and click-through behavior. Installation tests use temporary game folders. A plain `blood test` runs without accessing your desktop.
+The desktop test needs a disposable X11 display. It takes the clipboard and grabs shortcuts to verify import, progress, login confirmation, OCR on an offscreen label, snapshot refresh and click-through behavior. Installation tests use temporary game folders. A plain `blood test` runs without accessing your desktop.
