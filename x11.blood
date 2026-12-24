@@ -51,6 +51,7 @@ pub extern service X11 {
     fn focus(window: u64, accept: i32) = "gtk_window_set_accept_focus"
     fn show(window: u64) = "gtk_widget_show_all"
     fn hide(window: u64) = "gtk_widget_hide"
+    fn flush(display: u64) = "gdk_display_flush"
     fn surface(window: u64) -> u64 = "gtk_widget_get_window"
     fn shape(display: u64, xid: u64, kind: i32, x: i32, y: i32, rects: u64, count: i32, op: i32, ordering: i32) = "XShapeCombineRectangles"
     fn raise_window(window: u64) = "gdk_window_raise"
@@ -228,6 +229,8 @@ priv fn set_hud(mut keys: Hotkeys, gtk_window: u64, visible: bool) -> bool needs
     if visible == keys.visible { return true }
     if !visible {
         X11.hide(gtk_window)
+        // The caller can wait for a save before GTK pumps its next event.
+        X11.flush(X11.display())
         keys.visible = false
         return bindings(keys, true, false)
     }
