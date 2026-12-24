@@ -1,0 +1,92 @@
+namespace bao
+
+test "Lutris settings detection uses a populated Wine profile" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("bao-detect")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let root = tmp.path()
+        let env = std.sys.EnvMap.from([("XDG_DATA_HOME", root.clone()), ("HOME", root.clone())])?
+        provide { std.sys.Env.Fixed(move env) } {
+            let dir = "$root/lutris/games"
+            std.sys.Fs.make_dir_all(dir)?
+            std.sys.write_text("$dir/path-of-exile-2-123.yml", "game:\n  prefix: '$root/Wine Games'\n")?
+            let game = "$root/Wine Games/drive_c/users/steamuser/Documents/My Games/Path of Exile 2"
+            std.sys.Fs.make_dir_all(game)?
+            assert detect_game_dir() == ""
+            std.sys.write_text("$game/poe2_production_Config.ini", "")?
+            assert detect_game_dir() == game
+        }
+    }
+}
+
+test "client files are installed intact and cannot overwrite existing names" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("bao-install")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let root = tmp.path()
+        let game = "$root/Path of Exile 2"
+        std.sys.Fs.create_dir(game)?
+        let build = r#"{"name":"Guide","passives":["str1"]}"#
+        let loot = "\u{feff}# Test\r\nShow\r\n"
+        for (name, content, dest) in [("Guide.build", build, "$game/BuildPlanner"), ("Loot.filter", loot, game.clone())] {
+            let src = "$root/$name"
+            std.sys.write_text(src, content)?
+            assert install(src, game).starts_with("Installed ")
+            std.sys.write_text(src, "$content\n")?
+            assert install(src, game).contains("already exists")
+            assert std.sys.Fs.read_text("$dest/$name")? == content
+        }
+        std.sys.write_text("$root/loot.FILTER", "Hide\n")?
+        assert install("$root/loot.FILTER", game).contains("already exists")
+        assert std.sys.Fs.list(game)?.len() == 2
+        assert std.sys.Fs.list("$game/BuildPlanner")?.len() == 1
+    }
+}
+
+test "invalid files and a symlinked planner cannot publish" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("bao-invalid")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let root = tmp.path()
+        let game = "$root/Path of Exile 2"
+        std.sys.Fs.create_dir(game)?
+        for name in ["bad.build", "bad.exe", "bad.filter"] {
+            std.sys.write_text("$root/$name", "Showcase\n")?
+            assert !install("$root/$name", game).starts_with("Installed ")
+        }
+        assert std.sys.Fs.list(game)?.is_empty()
+        std.sys.Fs.create_dir("$root/other")?
+        std.sys.Fs.symlink("$root/other", "$game/BuildPlanner")?
+        std.sys.write_text("$root/good.build", r#"{"name":"Guide","passives":["str1"]}"#)?
+        assert !install("$root/good.build", game).starts_with("Installed ")
+        assert std.sys.Fs.list("$root/other")?.is_empty()
+    }
+}
+
+test "UTF-16 filters work in both byte orders" {
+    assert valid_filter([255,254,83,0,104,0,111,0,119,0])
+    assert valid_filter([254,255,0,72,0,105,0,100,0,101])
+    assert !valid_filter([255,254,83,0,104,0,111,0,119,0,1])
+}
+
+test "private progress and cached tree names round trip independently" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("bao-state")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let root = tmp.path()
+        let env = std.sys.EnvMap.from([("HOME", root.clone())])?
+        provide { std.sys.Env.Fixed(move env) } {
+            assert read_state() == ""
+            assert write_state("中文")
+            assert read_state() == "中文"
+            assert write_state("{}")
+            assert std.sys.Fs.stat("$root/.local/state/path-of-bao/state.json")?.mode & 511 == 384
+            assert cache_tree(r#"{"nodes":{"4":{"name":"Shock","stringId":"shock4","unused":true}}}"#)
+            assert !cache_tree("invalid")
+            let names = tree_names()
+            assert names.get("4")? == "Shock"
+            assert names.get("shock4")? == "Shock"
+            assert read_state() == "{}"
+        }
+    }
+}

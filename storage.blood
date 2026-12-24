@@ -1,0 +1,85 @@
+namespace bao
+
+priv fn data_dir(variable: str, fallback: str) -> str needs { std.sys.Env } {
+    if std.sys.Env.var_non_empty(variable) is .Some(path) && path.starts_with("/") {
+        return path
+    }
+    let home = std.sys.Env.var_non_empty("HOME") ?? ""
+    if !home.starts_with("/") { return "" }
+    std.path.join(home, fallback)
+}
+
+priv fn app_dir(cache: bool) -> str needs { std.sys.Env } {
+    let root = if cache { data_dir("XDG_CACHE_HOME", ".cache") } else { data_dir("XDG_STATE_HOME", ".local/state") }
+    if root.is_empty() { return "" }
+    std.path.join(root, "path-of-bao")
+}
+
+priv fn read_private(cache: bool, leaf: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    let dir = app_dir(cache)
+    if dir.is_empty() { return "" }
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(std.path.join(dir, leaf), 64 * 1024 * 1024) ?? return ""
+    bytes.to_str() ?? ""
+}
+
+priv fn save_private(cache: bool, leaf: str, text: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let dir = app_dir(cache)
+    if dir.is_empty() { return false }
+    let parent = std.path.parent(dir) ?? return false
+    std.sys.Fs.make_dir_all(parent) ?? return false
+    if !(std.sys.Fs.exists(dir) ?? false) {
+        std.sys.Fs.create_dir_mode(dir, 448) ?? return false
+    }
+    let path = std.path.join(dir, leaf)
+    let file = std.sys.AtomicFile.create(path, 384) ?? return false
+    if (try file.write_all(text)).is_err() {
+        std.sys.AtomicFile.abort(move file)
+        return false
+    }
+    (try std.sys.AtomicFile.commit_durable(move file, .Ordered)).is_ok()
+}
+
+priv fn read_state() -> str needs { std.sys.Fs, std.sys.Env } {
+    read_private(false, "state.json")
+}
+
+priv fn write_state(text: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    save_private(false, "state.json", text)
+}
+
+priv const CACHE_FILE: str = "poe2-1.0.json"
+priv const TREE_REV: str = "b949cfcb0de85effa68285cc86835b081a545258"
+priv const TREE_HASH: str = "82e948820506c1334fe60ff70646efa47469d547ce5086428bcad1ade91d2e6f"
+
+@derive(std.Json)
+priv struct TreeNode { name: str, stringId: str }
+
+@derive(std.Json)
+priv struct TreeData { nodes: Map<str, TreeNode> }
+
+priv fn cache_tree(data: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let tree = std.json.decode<TreeData>(data) ?? return false
+    let names: Map<str, str> = Map.new()
+    tree.nodes.for_each { id, node =>
+        if !node.name.is_empty() {
+            names.insert(id.clone(), node.name.clone())
+            if !node.stringId.is_empty() { names.insert(node.stringId.clone(), node.name.clone()) }
+        }
+    }
+    if names.is_empty() { return false }
+    save_private(true, CACHE_FILE, std.json.encode(names))
+}
+
+priv fn tree_names() -> Map<str, str> needs { std.sys.Fs, std.sys.Env } {
+    std.json.decode<Map<str, str>>(read_private(true, CACHE_FILE)) ?? Map.new()
+}
+
+priv fn fetch_tree() -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let url = "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/$TREE_REV/src/TreeData/1_0/tree.json"
+    let cmd = std.sys.command("curl")
+    cmd.args = ["-q", "--fail", "--silent", "--max-time", "20", "--max-filesize", "4000000", url]
+    let result = std.sys.run_bytes(cmd, 4_000_000) ?? return false
+    if result.status != (std.sys.Exit.Code { code: 0 }) || result.truncated { return false }
+    if std.enc.hex_32(std.crypto.sha256(result.stdout)) != TREE_HASH { return false }
+    cache_tree(std.text.from_utf8(result.stdout) ?? return false)
+}
