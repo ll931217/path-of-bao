@@ -179,7 +179,7 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
 
 priv fn frame(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>, mut last: i64)
     -> bool needs { Gtk, X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env, std.tasks.Tasks } {
-    while Gtk.pending() != 0 { let _ = Gtk.iterate(0) }
+    pump_events(mut ui)
     if Gtk.visible(ui.window) != 0 {
         provide { std.mem.Arena } { dispatch(mut ui, mut s, mut keys, names) }
     }

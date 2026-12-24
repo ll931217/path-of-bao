@@ -1,7 +1,8 @@
 namespace bao
 
 priv struct TreeView {
-    canvas: u64 = 0, drawing: u64 = 0, scroll: u64 = 0,
+    controls: TreeControls = TreeControls {},
+    layer: u64 = 0, canvas: u64 = 0, drawing: u64 = 0, scroll: u64 = 0,
     cue: u64 = 0, name: u64 = 0, tip: u64 = 0, mark: u64 = 0, undo: u64 = 0,
     show_list: u64 = 0, zoom: u64 = 0, jump: u64 = 0, ascend: u64 = 0,
     width: i32 = 0, height: i32 = 0, overview: bool = false,
@@ -22,9 +23,11 @@ priv fn tree_view(parent: u64, scroll: u64) -> TreeView needs { Gtk, std.mem.Are
     let ascend = Gtk.toggle(c"ASCENDANCY")
     let mark = styled(Gtk.toggle(c"MARK TAKEN"), c"primary")
     for button in [jump, ascend, mark] { Gtk.add(bar, button) }
-    let canvas = styled(Gtk.overlay(), c"tree")
+    let canvas = styled(Gtk.event_box(), c"tree")
+    let layer = Gtk.overlay()
+    Gtk.add(layer, Gtk.box_new(1, 0))
+    Gtk.add(canvas, layer)
     Gtk.request(canvas, 240, 168)
-    Gtk.add(canvas, Gtk.box_new(1, 0))
     Gtk.pack(parent, canvas, 1, 1, 0)
     let lower = Gtk.box_new(0, 8)
     let tip = styled(Gtk.label(c""), c"map-key")
@@ -35,20 +38,23 @@ priv fn tree_view(parent: u64, scroll: u64) -> TreeView needs { Gtk, std.mem.Are
     let undo = Gtk.toggle(c"UNDO SCAN")
     Gtk.tooltip(undo, c"Remove only the checks added by the last passive scan for this build")
     Gtk.add(lower, undo)
+    let navigation = controls(canvas, lower)
     let zoom = Gtk.toggle(c"OVERVIEW")
     let show_list = Gtk.toggle(c"LIST")
     Gtk.add(lower, zoom)
     Gtk.add(lower, show_list)
     Gtk.pack(parent, scroll, 1, 1, 0)
     Gtk.add(parent, lower)
-    TreeView { canvas, scroll, cue, name, tip, mark, undo, jump, ascend, zoom, show_list }
+    TreeView { controls: navigation, layer, canvas, scroll, cue, name, tip, mark, undo, jump, ascend, zoom, show_list }
 }
 
 priv fn tree_mode(t: TreeView) needs { Gtk } {
     let list = Gtk.active(t.show_list) != 0
     if list { Gtk.hide(t.canvas); Gtk.show(t.scroll) }
     else { Gtk.hide(t.scroll); Gtk.show(t.canvas) }
-    Gtk.sensitive(t.zoom, if list { 0 } else { 1 })
+    for button in [t.zoom, t.controls.plus, t.controls.minus, t.controls.center] {
+        Gtk.sensitive(button, if list { 0 } else { 1 })
+    }
     Gtk.button_text(t.show_list, if list { c"TREE" } else { c"LIST" })
 }
 
@@ -83,7 +89,10 @@ priv fn refresh_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gt
     Gtk.sensitive(t.show_list, if path.plan.is_empty() { 0 } else { 1 })
     Gtk.text(t.tip, ctext(tip))
     tree_mode(t)
-    if focus != t.focus || t.path.checked != path.checked { t.width = 0 }
+    if focus != t.focus || t.path.checked != path.checked {
+        t.controls.manual = false
+        t.controls.dirty = true
+    }
     t.focus = focus
     t.path = move path
 }
@@ -117,6 +126,7 @@ priv struct Camera { x: f64, y: f64, scale: f64 }
 priv struct Dot { x: i32, y: i32, radius: i32, lit: bool, planned: bool }
 
 priv fn camera(t: TreeView, tree: Map<str, TreePoint>, id: str, asc: bool) -> Camera {
+    if t.controls.manual { return t.controls.camera }
     if !t.overview && tree.lookup(id) is .Some(point) {
         return Camera { x: point.x, y: point.y, scale: std.num.clamp(t.height.to_f64() / 2300.0, 0.18, 0.35) }
     }
@@ -153,8 +163,8 @@ priv fn diagram(svg: str) -> u64 needs { Gtk } {
 priv fn tree_picture(t: TreeView, s: Session, id: str, asc: bool, mut dots: Map<str, Dot>) -> u64 needs { Gtk } {
     let w = t.width
     let h = t.height
-    let full = t.overview
     let cam = camera(t, s.tree, id, asc)
+    let full = t.overview || cam.scale < 0.13
     let old = id.starts_with("0_4/")
     for key in s.tree.keys_view() {
         if key.starts_with("0_4/") != old { continue }
@@ -213,15 +223,19 @@ priv fn paint_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gtk,
     if Gtk.visible(t.canvas) == 0 { return }
     let w = Gtk.allocated_w(t.canvas)
     let h = Gtk.allocated_h(t.canvas)
-    let full = Gtk.active(t.zoom) != 0
-    if w < 100 || h < 100 || (w == t.width && h == t.height && full == t.overview) { return }
+    handle_controls(mut t)
+    let overview = Gtk.active(t.zoom) != 0
+    if w < 100 || h < 100 || (!t.controls.dirty && w == t.width && h == t.height && overview == t.overview) { return }
     t.width = w
     t.height = h
-    t.overview = full
-    Gtk.button_text(t.zoom, if full { c"CLOSE UP" } else { c"OVERVIEW" })
+    t.overview = overview
+    t.controls.dirty = false
+    Gtk.button_text(t.zoom, if overview { c"CLOSE UP" } else { c"OVERVIEW" })
     let rows = s.guide.sections[i].stages[stage].rows
     let id = rows[t.focus].node
     let asc = if s.tree.lookup(id) is .Some(node) { node.ascendancy } else { false }
+    t.controls.camera = camera(t, s.tree, id, asc)
+    let full = overview || t.controls.camera.scale < 0.13
     let dots = Map.new<str, Dot>()
     let image = tree_picture(t, s, id, asc, mut dots)
     if image == 0 {
@@ -233,7 +247,7 @@ priv fn paint_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gtk,
     t.hit.clear()
     if t.drawing != 0 { Gtk.destroy(t.drawing) }
     t.drawing = Gtk.fixed()
-    Gtk.layer(t.canvas, t.drawing)
+    Gtk.layer(t.layer, t.drawing)
     Gtk.put(t.drawing, image, 0, 0)
     for key in t.path.plan.keys_view() {
         let d = dots.get(key) ?? continue

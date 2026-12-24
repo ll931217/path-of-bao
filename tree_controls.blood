@@ -1,0 +1,126 @@
+namespace bao
+
+priv struct TreeControls {
+    minus: u64 = 0, plus: u64 = 0, center: u64 = 0,
+    camera: Camera = Camera { x: 0.0, y: 0.0, scale: 0.0 },
+    manual: bool = false, dirty: bool = false, dragging: bool = false,
+    last_x: f64 = 0.0, last_y: f64 = 0.0,
+}
+
+priv fn controls(canvas: u64, lower: u64) -> TreeControls needs { Gtk } {
+    // Pointer motion, primary button and both forms of scrolling.
+    Gtk.events(canvas, 4 + 256 + 512 + 2097152 + 8388608)
+    let minus = Gtk.toggle(c"−")
+    let plus = Gtk.toggle(c"+")
+    let center = Gtk.toggle(c"CENTER")
+    Gtk.tooltip(minus, c"Zoom out")
+    Gtk.tooltip(plus, c"Zoom in")
+    Gtk.tooltip(center, c"Return to the selected node")
+    Gtk.tooltip(canvas, c"Scroll to zoom · Drag to pan")
+    for button in [minus, plus, center] { Gtk.add(lower, button) }
+    TreeControls { minus, plus, center }
+}
+
+priv fn zoom_at(cam: Camera, x: f64, y: f64, factor: f64) -> Camera {
+    if cam.scale <= 0.0 { return cam }
+    let scale = std.num.clamp(cam.scale * factor, 0.009, 0.75)
+    let shift = 1.0 / cam.scale - 1.0 / scale
+    Camera { x: cam.x + x * shift, y: cam.y + y * shift, scale }
+}
+
+priv fn move_view(mut t: TreeView, cam: Camera) needs { Gtk } {
+    if cam.scale <= 0.0 { return }
+    Gtk.set_active(t.zoom, 0)
+    t.controls.camera = cam
+    t.controls.manual = true
+    t.controls.dirty = true
+}
+
+priv fn handle_controls(mut t: TreeView) needs { Gtk } {
+    if clicked(t.controls.center) {
+        Gtk.set_active(t.zoom, 0)
+        t.controls.manual = false
+        t.controls.dirty = true
+    }
+    let cam = t.controls.camera
+    if clicked(t.controls.minus) { move_view(mut t, zoom_at(cam, 0.0, 0.0, 0.8)) }
+    if clicked(t.controls.plus) { move_view(mut t, zoom_at(cam, 0.0, 0.0, 1.25)) }
+    if Gtk.active(t.zoom) != 0 { t.controls.manual = false }
+}
+
+priv fn tree_event(mut t: TreeView, event: u64, kind: i32) -> bool needs { Gtk } {
+    let cam = t.controls.camera
+    if cam.scale <= 0.0 || Gtk.visible(t.canvas) == 0 { return false }
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    if Gtk.event_root(event, mut x, mut y) == 0 { return false }
+    if kind == 7 && t.controls.dragging {
+        t.controls.dragging = false
+        return true
+    }
+    if kind == 3 && t.controls.dragging {
+        let dx = (x - t.controls.last_x) / cam.scale
+        let dy = (y - t.controls.last_y) / cam.scale
+        t.controls.last_x = x
+        t.controls.last_y = y
+        move_view(mut t, Camera { x: cam.x - dx, y: cam.y - dy, scale: cam.scale })
+        return true
+    }
+    let widget = Gtk.event_widget(event)
+    if widget == 0 { return false }
+    if kind == 4 && widget == t.canvas {
+        let button: u32 = 0
+        if Gtk.event_button(event, mut button) == 0 || button != 1 { return false }
+        t.controls.dragging = true
+        t.controls.last_x = x
+        t.controls.last_y = y
+        return true
+    }
+    if kind != 31 || (widget != t.canvas && Gtk.within(widget, t.canvas) == 0) { return false }
+    let ox: i32 = 0
+    let oy: i32 = 0
+    let _ = Gtk.origin(Gtk.widget_window(t.canvas), mut ox, mut oy)
+    let dir: i32 = 0
+    let dx: f64 = 0.0
+    let dy: f64 = 0.0
+    if Gtk.event_scroll(event, mut dir) != 0 {
+        if dir > 1 { return false }
+        dy = if dir == 0 { -1.0 } else { 1.0 }
+    } else if Gtk.event_deltas(event, mut dx, mut dy) == 0 { return false }
+    let factor = std.f64.pow(1.25, std.num.clamp(-dy, -3.0, 3.0))
+    move_view(mut t, zoom_at(cam, x - ox.to_f64() - t.width.to_f64() / 2.0, y - oy.to_f64() - t.height.to_f64() / 2.0, factor))
+    true
+}
+
+// Leave scrolling over the lists, popup menus and splitter gestures with GTK.
+priv fn pump_events(mut ui: Manager) needs { Gtk } {
+    while Gtk.visible(ui.window) != 0 {
+        let event = Gtk.next_event()
+        if event == 0 {
+            if Gtk.pending() == 0 { break }
+            let _ = Gtk.iterate(0)
+            continue
+        }
+        let kind = Gtk.event_type(event)
+        let handled = false
+        if kind == 3 || kind == 4 || kind == 7 || kind == 31 {
+            for i in 0..ui.panes.len() {
+                if ui.panes[i].tree.canvas != 0 {
+                    handled = tree_event(mut ui.panes[i].tree, event, kind)
+                    break
+                }
+            }
+        }
+        if !handled { Gtk.deliver(event) }
+        Gtk.free_event(event)
+    }
+}
+
+test "zoom anchors the cursor and stays within usable bounds" {
+    let initial = Camera { x: 128.0, y: -10.0, scale: 0.2 }
+    let closer = zoom_at(initial, 80.0, -40.0, 1.25)
+    assert closer.scale == 0.25
+    assert closer.x + 80.0 / closer.scale == 528.0 && closer.y - 40.0 / closer.scale == -210.0
+    assert zoom_at(closer, 0.0, 0.0, 100.0).scale == 0.75
+    assert zoom_at(closer, 0.0, 0.0, 0.001).scale == 0.009
+}
