@@ -3,7 +3,8 @@ namespace bao
 priv const MAX_CODE: u64 = 2_097_152
 
 // PoB uses a URL-safe alphabet. Some clipboard sources strip padding.
-priv fn decode(code: str) -> Vec<u8> fails { std.Malformed, std.compress.deflate.Error } {
+pub fn decode(code: str) -> Vec<u8> fails { std.Malformed, std.compress.deflate.Error } {
+    if code.len() > MAX_CODE { fail std.Malformed { at: MAX_CODE } }
     let encoded = code.replace("\n", "").replace("\r", "").trim().replace("+", "-").replace("/", "_")
     while encoded.len() % 4 != 0 { encoded.push("=") }
     let compressed = std.enc.base64_decode_vec(encoded, .Url)?
