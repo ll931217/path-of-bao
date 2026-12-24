@@ -9,7 +9,7 @@ priv struct Panel {
 }
 
 priv struct Manager {
-    window: u64, hud: Panel, paste: u64, open: u64, folder: u64, install: u64, toggle: u64,
+    window: u64, hud: Panel, picker: Picker, paste: u64, open: u64, folder: u64, install: u64, toggle: u64,
     title: u64, rail: u64, plate: u64, stages: u64, count: u64, progress: u64, list: u64, game: u64,
     status: u64, guide: u64, empty: u64, tabs: Vec<u64> = [], checks: Vec<u64> = [], marked: Vec<bool> = [],
     animation: Animation = Animation {}, selection: motion.Value = motion.rest(0.0)
@@ -120,8 +120,8 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Gtk.title(window, c"Path of Bao")
     Gtk.size(window, 820, 720)
     Gtk.add_class(Gtk.style(window), c"bao")
-    let body = Gtk.box_new(1, 16)
-    Gtk.border(body, 28)
+    let body = Gtk.box_new(1, 12)
+    Gtk.border(body, 24)
     Gtk.add(window, body)
     let top = Gtk.box_new(0, 10)
     Gtk.add(body, top)
@@ -136,6 +136,7 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Gtk.add(top, toggle)
     Gtk.add(body, Gtk.separator(0))
 
+    let picker = make_picker(body)
     let empty = Gtk.box_new(1, 12)
     Gtk.pack(body, empty, 1, 1, 0)
     Gtk.valign(empty, 3)
@@ -188,7 +189,7 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Gtk.show(window)
     Gtk.hide(guide)
     Gtk.sensitive(toggle, 0)
-    Manager { window, hud: panel(), paste, open, folder, install, toggle, title, rail, plate, stages, count, progress, list, game, status, guide, empty }
+    Manager { window, picker, hud: panel(), paste, open, folder, install, toggle, title, rail, plate, stages, count, progress, list, game, status, guide, empty }
 }
 
 priv fn render_panel(p: Panel, s: Session, stage: Stage) needs { Gtk, std.mem.Arena } {
@@ -198,7 +199,7 @@ priv fn render_panel(p: Panel, s: Session, stage: Stage) needs { Gtk, std.mem.Ar
     let upcoming = if after < stage.rows.len() { "NEXT   →   ${stage.rows[after].title}" } else { "End of stage" }
     Gtk.text(p.section, ctext(std.text.ascii_upper_str(s.record.section)))
     Gtk.text(p.counter, ctext("$after / ${stage.rows.len()}"))
-    Gtk.text(p.stage, ctext("${stage.title}  /  ${s.guide.title}"))
+    Gtk.text(p.stage, ctext("${stage.title}  /  ${hud_identity(s)}"))
     Gtk.text(p.title, ctext("$mark${row.title}"))
     Gtk.text(p.detail, ctext(row.detail))
     Gtk.show(p.detail)

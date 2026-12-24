@@ -62,6 +62,40 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         assert select_row(ui, mut s, "")
         rebuild(mut ui, s)
         assert ui.selection.x == 0.0
+        // Exercise profile switching on the same display and key grab.
+        let tmp = std.r#test.TempDir.with_prefix("bao-picker")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let env = std.sys.EnvMap.from([("HOME", tmp.path().clone())])?
+        provide { std.sys.Env.Fixed(move env) } {
+            s = Session { saved: Saved {} }
+            let names = Map.new<str, str>()
+            assert register_character(mut s.saved, "Caster")
+            assert import_guide(mut ui, mut s, r#"{"name":"Bow","passives":["1"]}"#, names)
+            save_progress(ui, mut s)
+            let bow = s.digest.clone()
+            assert import_guide(mut ui, mut s, r#"{"name":"Staff","passives":["2"]}"#, names)
+            navigate(mut s, "Return")
+            save_progress(ui, mut s)
+            let staff = s.digest.clone()
+            toggle_hud(mut ui, mut keys)
+            assert keys.visible
+            Gtk.choose(ui.picker.character, 1)
+            assert picker_events(mut ui, mut s, mut keys, names)
+            assert !keys.visible && s.guide.sections.is_empty()
+            assert Gtk.visible(ui.empty) != 0
+            Gtk.choose(ui.picker.build, 1)
+            assert picker_events(mut ui, mut s, mut keys, names)
+            assert s.digest == bow && !done(s, 0)
+            Gtk.choose(ui.picker.build, 1)
+            assert picker_events(mut ui, mut s, mut keys, names)
+            assert s.digest == staff && !done(s, 0)
+            Gtk.choose(ui.picker.character, 0)
+            assert picker_events(mut ui, mut s, mut keys, names)
+            assert s.digest == staff && done(s, 0)
+            let saved = load_saved() ?? Saved {}
+            assert saved.profiles.get("Caster")?.selected == staff
+            assert saved.source.is_empty()
+        }
         close_hotkeys(mut keys)
         Gtk.destroy(ui.hud.window)
         Gtk.destroy(ui.window)

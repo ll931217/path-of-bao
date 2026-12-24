@@ -1,0 +1,213 @@
+namespace bao
+
+priv struct Picker {
+    character: u64, add: u64, build: u64, follow: u64,
+    names: Vec<str> = [], builds: Vec<str> = [],
+    person: i32 = -1, selected: i32 = -1,
+    tracker: Tracker = Tracker {},
+}
+
+// Constrain the closed selector, while the popup can show full character and guide names.
+priv fn selector() -> u64 needs { Gtk } {
+    let combo = Gtk.combo()
+    let cells = Gtk.cells(combo)
+    let renderer = Gtk.first(cells, 0)
+    if renderer != 0 { Gtk.set_setting(renderer, c"ellipsize", 3, 0) }
+    Gtk.free_list(cells)
+    Gtk.popup_width(combo, 0)
+    Gtk.request(combo, 155, -1)
+    combo
+}
+
+priv fn make_picker(body: u64) -> Picker needs { Gtk } {
+    let line = Gtk.box_new(0, 10)
+    Gtk.add(body, line)
+    let character = selector()
+    let add = Gtk.toggle(c"+ NEW")
+    let build = selector()
+    let follow = Gtk.switch_new()
+    Gtk.tooltip(character, c"Character and last known level")
+    Gtk.tooltip(add, c"Add a character by name")
+    Gtk.tooltip(build, c"Choose a saved build. + starts separate progress for this character.")
+    Gtk.tooltip(follow, c"Follow saved characters on level-up in Client.txt")
+    Gtk.valign(follow, 3)
+    Gtk.add(line, styled(Gtk.label(c"CHARACTER"), c"muted"))
+    Gtk.pack(line, character, 1, 1, 0)
+    Gtk.add(line, add)
+    Gtk.add(line, styled(Gtk.label(c"BUILD"), c"muted"))
+    Gtk.pack(line, build, 1, 1, 0)
+    Gtk.add(line, styled(Gtk.label(c"FOLLOW"), c"muted"))
+    Gtk.add(line, follow)
+    Picker { character, add, build, follow }
+}
+
+priv fn short_text(value: str, limit: u64) -> str {
+    let end = value.floor_char_boundary(std.num.min(limit, value.len()))
+    if end == value.len() { return value.clone() }
+    "${value[0..end]}…"
+}
+
+priv fn hud_identity(s: Session) -> str {
+    if s.saved.character.is_empty() { return s.guide.title.clone() }
+    let p = s.saved.profiles.get(s.saved.character) ?? Character {}
+    let level = if p.level > 0 { " · Lv ${p.level}" } else { "" }
+    "${s.saved.character}$level"
+}
+
+priv fn refresh_picker(mut p: Picker, s: Session) needs { Gtk, std.mem.Arena } {
+    Gtk.clear(p.character)
+    Gtk.clear(p.build)
+    p.names = [""]
+    p.builds.clear()
+    p.person = 0
+    p.selected = -1
+    Gtk.append(p.character, c"Unassigned")
+    for name in s.saved.profiles.keys_view() {
+        if name.is_empty() { continue }
+        let profile = s.saved.profiles.get(name) ?? Character {}
+        let level = if profile.level > 0 { " · Lv ${profile.level}" } else { "" }
+        if name == s.saved.character { p.person = p.names.len().to_i32() }
+        p.names.push(name.clone())
+        Gtk.append(p.character, ctext("$name$level"))
+    }
+    Gtk.choose(p.character, p.person)
+    let who = s.saved.profiles.get(s.saved.character) ?? Character {}
+    Gtk.tooltip(p.character, ctext(if s.saved.character.is_empty() { "Choose a character" } else { "${hud_identity(s)}  ${who.role}" }))
+    if s.digest.is_empty() {
+        p.builds.push("")
+        Gtk.append(p.build, c"Choose a build")
+        p.selected = 0
+    }
+    // Show this character's builds first, then the rest of the library.
+    for owned in [true, false] {
+        let id: u64 = 0
+        for digest in s.saved.library.keys_view() {
+            id += 1
+            let active = digest == s.digest
+            let used = active || who.planner == digest || s.saved.guides.contains(progress_key(s.saved.character, digest))
+            if owned != used { continue }
+            if active { p.selected = p.builds.len().to_i32() }
+            let prefix = if used { "" } else { "+ " }
+            let title = s.saved.library.get(digest) ?? "Guide"
+            Gtk.append(p.build, ctext("$prefix$id  ${short_text(title, 64)}"))
+            p.builds.push(digest.clone())
+        }
+    }
+    Gtk.choose(p.build, p.selected)
+    Gtk.sensitive(p.build, if s.saved.library.is_empty() { 0 } else { 1 })
+    Gtk.set_checked(p.follow, if s.saved.follow { 1 } else { 0 })
+}
+
+priv fn new_character(parent: u64) -> str needs { Gtk } {
+    let dialog = Gtk.dialog()
+    defer { Gtk.destroy(dialog) }
+    Gtk.title(dialog, c"Add character")
+    Gtk.transient(dialog, parent)
+    Gtk.add_class(Gtk.style(dialog), c"bao-dialog")
+    let box = Gtk.content(dialog)
+    Gtk.border(box, 18)
+    let entry = Gtk.entry()
+    Gtk.request(entry, 300, -1)
+    Gtk.placeholder(entry, c"In-game character name")
+    Gtk.enter_default(entry, 1)
+    Gtk.add(box, entry)
+    let _ = Gtk.add_button(dialog, c"Cancel", -6)
+    let _ = styled(Gtk.add_button(dialog, c"ADD CHARACTER", -3), c"primary")
+    Gtk.default_response(dialog, -3)
+    Gtk.show(dialog)
+    if Gtk.run(dialog) != -3 { return "" }
+    (Gtk.entry_text(entry).to_str() ?? "").trim()
+}
+
+priv fn display_selection(mut ui: Manager, mut s: Session, mut keys: Hotkeys, name: str, digest: str, names: Map<str, str>)
+    -> bool needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
+    if !switch_guide(mut s, name, digest, names) {
+        refresh_picker(mut ui.picker, s)
+        message(ui, c"Saved build unavailable. Reimport its source to restore it.", true)
+        return false
+    }
+    for tab in ui.tabs { Gtk.destroy(tab) }
+    ui.tabs.clear()
+    if s.guide.sections.is_empty() {
+        if keys.visible { toggle_hud(mut ui, mut keys) }
+        Gtk.hide(ui.guide)
+        Gtk.show(ui.empty)
+        Gtk.sensitive(ui.toggle, 0)
+        ui.selection = motion.rest(0.0)
+        message(ui, c"Choose a saved build or import a new one for this character.", false)
+    } else {
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        message(ui, c"Progress saved separately for each character and build.", false)
+    }
+    refresh_picker(mut ui.picker, s)
+    save_progress(ui, mut s)
+    true
+}
+
+priv fn choose_character(mut ui: Manager, mut s: Session, mut keys: Hotkeys, name: str, names: Map<str, str>)
+    needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
+    let profile = s.saved.profiles.get(name) ?? Character {}
+    let _ = display_selection(mut ui, mut s, mut keys, name, profile.selected, names)
+}
+
+priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
+    -> bool needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
+    if clicked(ui.picker.add) {
+        let typed = new_character(ui.window)
+        if typed.is_empty() || Gtk.visible(ui.window) == 0 { return true }
+        if !valid_character(typed) {
+            message(ui, c"Enter a character name without spaces or path separators.", true)
+            return true
+        }
+        let _ = register_character(mut s.saved, typed)
+        let name = profile_name(s.saved, typed)
+        choose_character(mut ui, mut s, mut keys, name, names)
+        return true
+    }
+    let person = Gtk.choice(ui.picker.character)
+    if person >= 0 && person != ui.picker.person {
+        let name = ui.picker.names[person.to_u64()].clone()
+        choose_character(mut ui, mut s, mut keys, name, names)
+        return true
+    }
+    let build = Gtk.choice(ui.picker.build)
+    if build >= 0 && build != ui.picker.selected {
+        let digest = ui.picker.builds[build.to_u64()].clone()
+        let who = s.saved.character.clone()
+        let _ = display_selection(mut ui, mut s, mut keys, who, digest, names)
+        return true
+    }
+    let follow = Gtk.checked(ui.picker.follow) != 0
+    if follow != s.saved.follow {
+        s.saved.follow = follow
+        message(ui, if follow { c"Following saved characters on level-up. Select manually after login." } else { c"Manual character selection." }, false)
+        save_progress(ui, mut s)
+    }
+    let now = Gtk.now()
+    if now < ui.picker.tracker.next { return false }
+    ui.picker.tracker.next = now + 2_000_000
+    let name = read_levels(mut ui.picker.tracker, mut s.saved)
+    if name.is_empty() { return false }
+    if s.saved.follow && name != s.saved.character {
+        choose_character(mut ui, mut s, mut keys, name, names)
+    } else {
+        refresh_picker(mut ui.picker, s)
+        if name == s.saved.character && !s.guide.sections.is_empty() { update_view(mut ui, s) }
+        save_progress(ui, mut s)
+    }
+    true
+}
+
+priv fn sync_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
+    needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
+    let missing = sync_planners(mut s.saved, names)
+    ui.picker.tracker = Tracker { path: client_log(s.saved.game) }
+    let _ = read_levels(mut ui.picker.tracker, mut s.saved)
+    let who = s.saved.character.clone()
+    let profile = s.saved.profiles.get(who) ?? Character {}
+    if !display_selection(mut ui, mut s, mut keys, who, profile.selected, names) { return }
+    if missing > 0 {
+        message(ui, c"Some planner files are missing. Choose a saved build or import one.", true)
+    }
+}
