@@ -175,6 +175,9 @@ priv fn choose_path(parent: u64, mode: str, game: str) -> str needs { Gtk, std.m
         let path = if folder { game.clone() } else { std.path.join(game, "BuildPlanner") }
         let _ = Gtk.set_folder(dialog, ctext(path))
     }
+    // GTK's default chooser can exceed a portrait monitor or a short i3 workspace.
+    Gtk.show(dialog)
+    Gtk.resize(dialog, 900, 640)
     let response = Gtk.run(dialog)
     if gems && response == 1 { return "unlink" }
     if response != -3 { return "" }
