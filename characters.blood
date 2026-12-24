@@ -70,18 +70,21 @@ priv fn client_log(game: str) -> str needs { std.sys.Env } {
     "${game[0..prefix]}/logs/Client.txt"
 }
 
-// Match a system line only. Never create characters from logs (party members also level up).
-priv fn level_event(mut saved: Saved, line: str) -> str {
+// Only system messages for saved characters can identify a profile. Party members appear too.
+priv fn character_event(mut saved: Saved, line: str) -> str {
     let pos = line.find("[INFO Client ") ?? return ""
     if pos > 90 || line[0..pos].contains("]") { return "" }
     let start = pos + 13
     let end = line.find_from("] : ", start) ?? return ""
     let _ = std.num.parse_u64(line[start..end]) ?? return ""
-    let split = line.find_from(" (", end + 4) ?? return ""
+    let split = line.find_from(" ", end + 4) ?? return ""
     let name = line[end + 4..split].clone()
     if !valid_character(name) { return "" }
     let key = profile_name(saved, name)
     let profile = saved.profiles.get(key) ?? return ""
+    let event = line[split..line.len()]
+    if event == " has been slain." { return key }
+    if !event.starts_with(" (") { return "" }
     let stop = line.find_from(") is now level ", split + 2) ?? return ""
     let role = line[split + 2..stop]
     if role.is_empty() || role.len() > 80 || role.contains(")") { return "" }
@@ -130,10 +133,11 @@ priv fn read_levels(mut t: Tracker, mut saved: Saved) -> str needs { std.sys.Fs 
     for i in 0..data.len() {
         if data[i] != 10 { continue }
         if (at == start || begin > 0) && i - begin < 512 {
-            let line = std.text.from_utf8_slice(data[begin..i]) ?? ""
+            let end = if i > begin && data[i - 1] == 13 { i - 1 } else { i }
+            let line = std.text.from_utf8_slice(data[begin..end]) ?? ""
             if !initial { login_line(mut t, line) }
-            if line.contains(") is now level ") {
-                let who = level_event(mut saved, line)
+            if line.contains(") is now level ") || (!initial && line.ends_with(" has been slain.")) {
+                let who = character_event(mut saved, line)
                 if !who.is_empty() { changed = move who }
             }
         }

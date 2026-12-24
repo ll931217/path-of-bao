@@ -51,10 +51,43 @@ test "only fresh system levels for known characters can trigger following" {
         std.sys.Fs.write_all(fd, std.bytes.of_str("4\n"))?
         assert read_levels(mut t, mut saved) == "Hero"
         assert saved.profiles.get("Hero")?.level == 14
-        assert level_event(mut saved, "${prefix}#Fake: Hero (Monk) is now level 99").is_empty()
-        assert level_event(mut saved, "${prefix}#Fake: ${prefix}Hero (Monk) is now level 99").is_empty()
+        assert character_event(mut saved, "${prefix}#Fake: Hero (Monk) is now level 99").is_empty()
+        assert character_event(mut saved, "${prefix}#Fake: ${prefix}Hero (Monk) is now level 99").is_empty()
         assert saved.profiles.get("Hero")?.role == "Deadeye"
         assert read_levels(mut t, mut saved).is_empty()
+    }
+}
+
+test "only complete fresh death notices for a saved character identify a profile" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("bao-deaths")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let path = "${tmp.path()}/Client.txt"
+        let t = Tracker { path: path.clone() }
+        let saved = Saved { character: "Storm" }
+        assert register_character(mut saved, "Storm")
+        assert register_character(mut saved, "Hero")
+        let prefix = "2026/12/24 22:00:29 1740300 3ef23181 [INFO Client 344] : "
+        let death = "Hero has been slain."
+        std.sys.write_text(path, "$prefix$death\r\n")?
+        assert read_levels(mut t, mut saved).is_empty()
+        let fd = std.sys.Fs.open(path, .Append)?
+        defer { std.sys.Fs.close_quiet(move fd) }
+        for body in ["Other has been slain.", "#Fake: $death", "@From Fake: $prefix$death", "$death Extra", "Hero has been slain"] {
+            std.sys.Fs.write_all(fd, std.bytes.of_str("$prefix$body\n"))?
+            assert read_levels(mut t, mut saved).is_empty()
+        }
+        assert saved.profiles.len() == 2
+        std.sys.Fs.write_all(fd, std.bytes.of_str("${prefix}hero has been sla"))?
+        assert read_levels(mut t, mut saved).is_empty()
+        std.sys.Fs.write_all(fd, std.bytes.of_str("in.\r\n"))?
+        assert read_levels(mut t, mut saved) == "Hero"
+        assert saved.character == "Storm"
+        assert saved.profiles.get("Hero")?.level == 0
+        assert read_levels(mut t, mut saved).is_empty()
+        std.sys.Fs.write_all(fd, std.bytes.of_str("${prefix}Hero (Monk) is now level 10\n${prefix}Storm has been slain.\n"))?
+        assert read_levels(mut t, mut saved) == "Storm"
+        assert saved.profiles.get("Hero")?.level == 10
     }
 }
 
