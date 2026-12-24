@@ -150,7 +150,7 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
         scan_game(mut ui, mut s, mut keys, names, .Manual)
         return
     }
-    if poll_panel(mut keys.panels, s.saved.follow) is .Some(target) {
+    if poll_panel(mut keys.panels) is .Some(target) {
         scan_game(mut ui, mut s, mut keys, names, target)
         return
     }

@@ -72,11 +72,7 @@ priv fn panel_step(mut watch: PanelWatch, bits: KeyBits, now: i64) -> Option<Sca
     .Some(watch.pending)
 }
 
-priv fn poll_panel(mut watch: PanelWatch, follow: bool) -> Option<ScanTarget> needs { X11, Gtk } {
-    if !follow {
-        reset_panels(mut watch)
-        return .None
-    }
+priv fn poll_panel(mut watch: PanelWatch) -> Option<ScanTarget> needs { X11, Gtk } {
     let active = X11.active(X11.screen())
     if active == 0 {
         reset_panels(mut watch)

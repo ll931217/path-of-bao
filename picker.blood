@@ -1,7 +1,7 @@
 namespace bao
 
 priv struct Picker {
-    character: u64, add: u64, build: u64, follow: u64,
+    character: u64, add: u64, build: u64,
     names: Vec<str> = [], builds: Vec<str> = [],
     person: i32 = -1, selected: i32 = -1,
     tracker: Tracker = Tracker {},
@@ -28,20 +28,15 @@ priv fn make_picker(body: u64) -> Picker needs { Gtk } {
     let add = Gtk.toggle(c"+ NEW")
     let build = selector()
     let gems = Gtk.toggle(c"LINK GEMS")
-    let follow = Gtk.switch_new()
     Gtk.tooltip(add, c"Add a character by name")
     Gtk.tooltip(build, c"Choose a saved build. + starts separate progress for this character.")
-    Gtk.tooltip(follow, c"Track passive changes, logins, levels, deaths and exports. C, G and P each scan the focused game once.")
-    Gtk.valign(follow, 3)
     Gtk.add(line, styled(Gtk.label(c"CHARACTER"), c"muted"))
     Gtk.pack(line, character, 1, 1, 0)
     Gtk.add(line, add)
     Gtk.add(line, styled(Gtk.label(c"BUILD"), c"muted"))
     Gtk.pack(line, build, 1, 1, 0)
     Gtk.add(line, gems)
-    Gtk.add(line, styled(Gtk.label(c"FOLLOW"), c"muted"))
-    Gtk.add(line, follow)
-    Picker { character, add, build, follow, gems }
+    Picker { character, add, build, gems }
 }
 
 priv fn short_text(value: str, limit: u64) -> str {
@@ -78,7 +73,7 @@ priv fn refresh_picker(mut p: Picker, s: Session) needs { Gtk, std.mem.Arena } {
     Gtk.choose(p.character, p.person)
     let who = s.saved.profiles.get(s.saved.character) ?? Character {}
     let hint = if s.saved.character.is_empty() { "Choose a character" } else { "${hud_identity(s)}  ${who.role}" }
-    Gtk.tooltip(p.character, ctext("$hint\nWith Follow on, press C in game to identify your character. Ctrl+Alt+G rescans."))
+    Gtk.tooltip(p.character, ctext("$hint\nPress C in game to identify your character. Ctrl+Alt+G rescans."))
     if s.digest.is_empty() {
         p.builds.push("")
         Gtk.append(p.build, c"Choose a build")
@@ -101,7 +96,6 @@ priv fn refresh_picker(mut p: Picker, s: Session) needs { Gtk, std.mem.Arena } {
     }
     Gtk.choose(p.build, p.selected)
     Gtk.sensitive(p.build, if s.saved.library.is_empty() { 0 } else { 1 })
-    Gtk.set_checked(p.follow, if s.saved.follow { 1 } else { 0 })
 }
 
 priv fn new_character(parent: u64) -> str needs { Gtk } {
@@ -191,31 +185,13 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
         let _ = display_selection(mut ui, mut s, mut keys, who, digest, names)
         return true
     }
-    let follow = Gtk.checked(ui.picker.follow) != 0
-    if follow != s.saved.follow {
-        if ui.picker.pending > 0 { update_view(mut ui, s) }
-        reset_panels(mut keys.panels)
-        s.saved.follow = follow
-        if !follow { ui.picker.needs_identity = false }
-        if !s.guide.sections.is_empty() {
-            let _ = follow_stage(mut s)
-            rebuild(mut ui, s)
-            update_view(mut ui, s)
-        }
-        if follow && ui.picker.tracker.inode == 0 {
-            message(ui, c"C, G and P scans are on. Log unavailable. Set BAO_CLIENT_LOG to the full path of Client.txt.", true)
-        } else {
-            message(ui, if follow { c"Following your character. C, G and P scan the focused game once per press." } else { c"Follow off. Use Ctrl+Alt+G to scan manually." }, false)
-        }
-        save_progress(ui, mut s)
-    }
     let now = Gtk.now()
     let stage = for i in 0..ui.panes.len() {
         if s.guide.sections[i].title == "Passives" { break ui.panes[i].stage }
     } else { 0u64 }
     let switched = bind_passives(mut ui.picker.tracker, s, stage, ui.picker.needs_identity)
     if !switched && now < ui.picker.tracker.next { return false }
-    ui.picker.tracker.next = now + if s.saved.follow { 500_000 } else { 2_000_000 }
+    ui.picker.tracker.next = now + 500_000
     let name = read_levels(mut ui.picker.tracker, mut s.saved)
     let login = ui.picker.tracker.login
     ui.picker.tracker.login = false
@@ -225,7 +201,7 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
         ui.picker.tracker.next_link = now + 2_000_000
         if check_link(mut ui, mut s, mut keys, names) { return true }
     }
-    if login && s.saved.follow && name.is_empty() {
+    if login && name.is_empty() {
         prompt_login(mut ui, keys)
         return false
     }
@@ -239,12 +215,12 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
         return true
     }
     if name.is_empty() { return false }
-    if s.saved.follow { ui.picker.needs_identity = false }
-    if s.saved.follow && name != s.saved.character {
+    if name != s.saved.character {
         choose_character(mut ui, mut s, mut keys, name, names)
     } else {
+        ui.picker.needs_identity = false
         refresh_picker(mut ui.picker, s)
-        if name == s.saved.character && !s.guide.sections.is_empty() {
+        if !s.guide.sections.is_empty() {
             let _ = follow_stage(mut s)
             rebuild(mut ui, s)
             update_view(mut ui, s)
@@ -256,13 +232,16 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
 
 priv fn sync_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
     needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
+    s.saved.follow = true
     let missing = sync_planners(mut s.saved, names)
     ui.picker.tracker = Tracker { path: client_log(s.saved.game) }
     let _ = read_levels(mut ui.picker.tracker, mut s.saved)
     let who = s.saved.character.clone()
     let profile = s.saved.profiles.get(who) ?? Character {}
     if !display_selection(mut ui, mut s, mut keys, who, profile.selected, names) { return }
-    if missing > 0 {
+    if ui.picker.tracker.inode == 0 {
+        message(ui, c"Client.txt unavailable. Check Game Folder or BAO_CLIENT_LOG. Panel scans still work.", true)
+    } else if missing > 0 {
         message(ui, c"Some planner files are missing. Choose a saved build or import one.", true)
     }
 }

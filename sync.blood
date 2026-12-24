@@ -50,7 +50,7 @@ priv fn login_key(mut ui: Manager, mut s: Session, mut keys: Hotkeys, key: str, 
 priv fn receive_snapshot(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>,
     move link: GearLink, move snap: Snapshot, manual: bool)
     needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
-    let follow = manual || (s.saved.follow && snap.current)
+    let follow = manual || snap.current
     let name = apply_snapshot(mut s.saved, move link, move snap)
     ui.picker.warned = false
     if !follow && name != s.saved.character {
@@ -106,7 +106,7 @@ priv fn check_link(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Ma
     if read_link(s.saved.link.path) is .Some(link) {
         if link.modified == s.saved.link.modified && link.inode == s.saved.link.inode { return false }
         if read_snapshot(link, s.saved.link.owner) is .Some(snap) {
-            let current = snap.current && s.saved.follow
+            let current = snap.current
             receive_snapshot(mut ui, mut s, mut keys, names, link.clone(), snap.clone(), false)
             return current
         }

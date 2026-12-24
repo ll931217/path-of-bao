@@ -144,13 +144,12 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
 
             // A changed export can update another profile without stealing the current guide.
             let file = "${tmp.path()}/character.json"
-            let snapshot = r#"{"character":{"name":"Caster","level":15,"current":true,"skills":[{"typeLine":"Arc","socketedItems":[{"typeLine":"Chain"}]}]}}"#
+            let snapshot = r#"{"character":{"name":"Caster","level":15,"current":false,"skills":[{"typeLine":"Arc","socketedItems":[{"typeLine":"Chain"}]}]}}"#
             s.saved.link = GearLink { path: file.clone() }
             std.sys.write_text(file, snapshot)?
             assert !check_link(mut ui, mut s, mut keys, names)
             assert s.saved.character.is_empty() && done(s, 0)
             assert s.saved.loadouts.get("Caster")?.rows[0].detail == "Chain"
-            s.saved.follow = true
             assert !check_link(mut ui, mut s, mut keys, names)
             assert s.saved.character.is_empty()
             toggle_hud(mut ui, mut keys)
@@ -165,7 +164,7 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             s.saved.link.modified = -1
             assert !check_link(mut ui, mut s, mut keys, names)
             assert ui.picker.warned && s.saved.loadouts.get("Caster")?.rows[0].title == "Arc"
-            std.sys.write_text(file, snapshot.replace("Arc", "Spark"))?
+            std.sys.write_text(file, snapshot.replace("Arc", "Spark").replace("false", "true"))?
             assert check_link(mut ui, mut s, mut keys, names)
             assert !ui.picker.warned && s.saved.character == "Caster"
             assert s.guide.sections.len() == 2
