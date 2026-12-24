@@ -4,7 +4,7 @@ Follow a Path of Building guide in a click-through GTK overlay on Linux with i3 
 
 ## Run
 
-On Arch, install `clang`, `gtk3`, `fontconfig`, `libx11`, `libxcb`, `libxext`, `tesseract`, `tesseract-data-eng` and `curl`. Install [Blood](https://github.com/anomalyco/blood#get-started) and ensure `blood` is on PATH. The manifest pins 0.0.22.
+On Arch, install `clang`, `gtk3`, `librsvg`, `fontconfig`, `libx11`, `libxcb`, `libxext`, `tesseract`, `tesseract-data-eng` and `curl`. Install [Blood](https://github.com/anomalyco/blood#get-started) and ensure `blood` is on PATH. The manifest pins 0.0.22.
 
 ```sh
 blood build -o path-of-bao
@@ -18,7 +18,7 @@ gtk-update-icon-cache -ft "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
 
 The app loads Anton and OpenMono privately from the data directory and falls back to system fonts if needed. The bundled fonts were decompressed from [Blood’s site assets](https://github.com/anomalyco/blood/tree/625e8c74f8938a2f727e59770f5039bdccac9a8c/site/vendor/landing-base/public/fonts). Their SIL Open Font Licenses are in `assets/fonts`.
 
-The optional `--fetch-tree` command uses `curl` to download the [PoB2 1.0 passive tree](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/1_0/tree.json), verify the download with Blood and cache node names. Other tree versions, PoE1 and unknown nodes show IDs. Run `--fetch-gems` once to verify and cache the [PoB2 1.0 gem names](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/Data/Gems.lua) for skill scans. Both downloads are pinned and hash-checked. Scanning and following characters work offline.
+Run `--fetch-tree` once, including when upgrading from an older names-only cache. It uses `curl` to download the pinned [PoB2 1.0](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/1_0/tree.json) and [0.4](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/0_4/tree.json) trees, verifies their hashes and caches names, positions and connections. Unsupported versions, PoE1 and unmapped nodes remain available in **List**. Run `--fetch-gems` once to verify and cache the [PoB2 1.0 gem names](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/Data/Gems.lua) for skill scans. All downloads are pinned and hash-checked. Scanning and following characters work offline.
 
 Open the manager on a separate workspace or monitor and leave it running. Copy the export code from Path of Building and click **Paste PoB code**. This also accepts long or multiline exports. Links require the underlying code. **Open build** also accepts local XML, text codes and PoE2 planner files. To start with a specific guide, use `./path-of-bao --hud "/path/to/guide.build"`.
 
@@ -34,7 +34,17 @@ At startup and when selecting **Game folder**, Path of Bao reads PoE2’s `activ
 
 **Follow** is optional. The app reads the last 4 MiB of the client log for known characters’ last observed levels and classes, then checks new lines every two seconds. For the Lutris layout it looks for `logs/Client.txt` in the Wine prefix. Override the path with `BAO_CLIENT_LOG=/absolute/path/to/Client.txt`. Detection uses English system messages. The app saves the resulting levels and classes, never the log or chat.
 
-With Follow on, a fresh level-up or death notice for a saved character switches to their build. The highest matching level label in the current section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Historical messages never switch profiles.
+With Follow on, a fresh level-up or death notice for a saved character switches to their build. The highest matching level label in each section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Historical messages never switch profiles.
+
+## Following a passive tree
+
+Skills, Gear and Passives share one page. Click a section heading or a row to focus it in the compact HUD. Each section has its own stage selector when multiple stages exist.
+
+- A red ring marks the next reachable point. Red nodes are already taken and white nodes are planned. **Overview** fits the route on screen. Click a planned node to inspect it, **Next** to return to the recommendation, or **Ascendancy** to inspect a separate ascendancy point.
+- After spending the point in game, click **Mark taken** or press **Ctrl+Alt+Enter** with Passives focused in the HUD. Both views recenter on the next connected point. To correct a manual check, select the node and choose **Undo**, or toggle it in **List**.
+- The app uses guide order to choose among connected candidates. A PoB export can contain a final set of nodes without an author-specified leveling order. Review refunds, weapon-set changes and disconnected nodes in **List**. The app never spends a point for you.
+
+Level-ups can change the stage. The log and skill scans cannot identify allocated passives. If you link character JSON containing `character.passives.hashes`, those nodes count as taken for that character until the snapshot changes. Free starting nodes do not count toward progress. Manual checks remain separate for each character and build.
 
 ## Login and equipped gems
 
@@ -75,8 +85,6 @@ Switch to the game and press **Ctrl+Alt+B**. The overlay appears on the visible 
 
 Navigation shortcuts are global while the overlay is visible. Closing the manager releases the shortcuts. Profiles, selections and progress live in `$XDG_STATE_HOME/path-of-bao/state.json` (normally under `~/.local/state`). Each distinct guide source is stored once in a sibling `.guide` file. Keep the whole directory private and back it up together.
 
-Checklist completion is manual. The guide uses available skill and item sets, equipped slots, tree specifications and note paragraphs. Passive changes compare successive specifications. Exported node IDs do not imply a leveling order. The overlay does not simulate damage or reconstruct an interactive tree.
-
 ## Install files in the game
 
 Confirm the detected settings folder under **Documents → My Games**. Lutris prefixes and the local Documents folder are checked, with preference for PoE2. Use **Game folder** for another prefix. Choose **Install .build / .filter** and select an existing file.
@@ -93,4 +101,4 @@ blood check && blood lint && blood build -o path-of-bao
 BAO_TEST_X11=1 xvfb-run -a blood test --engine native
 ```
 
-The desktop test needs a disposable X11 display. It takes the clipboard and grabs shortcuts to verify import, progress, login confirmation, OCR on an offscreen label, snapshot refresh and click-through behavior. Installation tests use temporary game folders. A plain `blood test` runs without accessing your desktop.
+The desktop test needs a disposable X11 display. It takes the clipboard and grabs shortcuts to verify import, progress, login confirmation, OCR on an offscreen label, snapshot refresh, simultaneous sections, passive routing and click-through behavior. Installation tests use temporary game folders. A plain `blood test` runs without accessing your desktop.
