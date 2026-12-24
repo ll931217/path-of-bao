@@ -68,6 +68,8 @@ priv fn switch_guide(mut s: Session, name: str, digest: str, names: Map<str, str
         s.section = 0
         s.stage = 0
         s.row = 0
+        add_loadout(mut s)
+        if !s.guide.sections.is_empty() { select_section(mut s, 0) }
     } else {
         activate(mut s, move guide, source)
         s.saved.source = ""

@@ -24,6 +24,8 @@ pub struct Saved {
     pub profiles: Map<str, Character> = Map.new(),
     pub library: Map<str, str> = Map.new(),
     pub follow: bool = false,
+    pub loadouts: Map<str, Loadout> = Map.new(),
+    pub link: GearLink = GearLink {},
     pub guides: Map<str, Record> = Map.new(),
 }
 
@@ -119,6 +121,7 @@ priv fn activate(mut s: Session, move guide: Guide, source: str) {
     s.saved.profiles.insert(s.saved.character.clone(), move profile)
     s.saved.library.insert(s.digest.clone(), s.guide.title.clone())
     s.record = s.saved.guides.get(progress_key(s.saved.character, s.digest)) ?? Record {}
+    add_loadout(mut s)
     let index: u64 = 0
     for i in 0..s.guide.sections.len() {
         if s.guide.sections[i].title == s.record.section { index = i }
@@ -137,6 +140,7 @@ priv fn navigate(mut s: Session, key: str) {
         "Up" => s.row = (s.row + total - 1) % total,
         "Down" => s.row = (s.row + 1) % total,
         "Return" => {
+            if s.record.section == EQUIPPED { return }
             let id = "${position(s)}/${s.row}"
             if s.record.checked.contains(id) {
                 s.record.checked = s.record.checked.filter { entry => entry != id }

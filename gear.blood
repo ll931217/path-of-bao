@@ -1,0 +1,47 @@
+namespace bao
+
+priv const EQUIPPED: str = "Equipped"
+
+@derive(std.Json)
+pub struct GearLink {
+    pub path: str = "",
+    pub owner: str = "",
+    pub modified: i64 = 0,
+    pub inode: u64 = 0,
+}
+
+priv fn add_loadout(mut s: Session) {
+    let .Some(gems) = s.saved.loadouts.lookup(s.saved.character) else { return }
+    if s.guide.sections.is_empty() { s.guide.title = s.saved.character.clone() }
+    let rows = gems.rows.clone()
+    if rows.is_empty() { rows.push(Row { title: "No equipped skills in snapshot" }) }
+    s.guide.sections.push(Section { title: EQUIPPED, stages: [Stage { title: gems.label.clone(), rows: move rows }] })
+}
+
+priv fn read_link(path: str) -> Option<GearLink> needs { std.sys.Fs } {
+    if !path.starts_with("/") || path.contains("\0") { return .None }
+    let info = std.sys.Fs.lstat(path) ?? return .None
+    if !(info.kind is .File) || info.len > 8_388_608 { return .None }
+    .Some(GearLink { path: path.clone(), modified: info.modified.ns, inode: info.inode })
+}
+
+// Bind unnamed PoB exports at link time. Never move them to a different character on refresh.
+priv fn read_snapshot(link: GearLink, owner: str) -> Option<Snapshot> needs { std.sys.Fs } {
+    let data = std.sys.Fs.read_regular_bounded_nofollow(link.path, 8_388_608) ?? return .None
+    let text = data.to_str() ?? return .None
+    parse_snapshot(text, owner)
+}
+
+priv fn apply_snapshot(mut saved: Saved, move link: GearLink, move snap: Snapshot) -> str {
+    let name = profile_name(saved, snap.name)
+    let profile = saved.profiles.get(name) ?? Character {}
+    if snap.level >= profile.level && snap.level > 0 {
+        profile.level = snap.level
+        if !snap.role.is_empty() { profile.role = snap.role.clone() }
+    }
+    if snap.level == 0 { link.owner = name.clone() }
+    saved.profiles.insert(name.clone(), move profile)
+    saved.loadouts.insert(name.clone(), move snap.gems)
+    saved.link = move link
+    name
+}

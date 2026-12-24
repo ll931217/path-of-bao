@@ -25,3 +25,40 @@ test "PoB snapshots require a character and unambiguous active skills" {
     assert snap.gems.rows[0].title == "Ice Strike 12"
     assert snap.gems.rows[0].detail == "Rage"
 }
+
+test "login detection requires a connection and first instance, never ordinary zone changes or chat" {
+    let t = Tracker {}
+    let server = "[DEBUG Client 3] Got Instance Details from login server"
+    login_line(mut t, server)
+    assert !t.login
+    login_line(mut t, "[INFO Client 3] : #Someone: Connected to hkg.login.pathofexile2.com in 1ms.")
+    login_line(mut t, server)
+    assert !t.login
+    login_line(mut t, "[INFO Client 3] Connected to hkg.login.pathofexile2.com in 6ms.")
+    assert !t.login
+    login_line(mut t, server)
+    assert t.login
+    t.login = false
+    login_line(mut t, server)
+    assert !t.login
+}
+
+test "equipped skills are read only, survive reload, and never become a planned build" {
+    provide { std.sys.Host } {
+        let s = Session { saved: Saved {} }
+        let json = r#"{"character":{"name":"Storm","level":24,"skills":[{"typeLine":"Ice Strike"}]}}"#
+        let name = apply_snapshot(mut s.saved, GearLink {}, character_snapshot(json)?)
+        assert s.saved.library.is_empty()
+        assert switch_guide(mut s, name, "", Map.new())
+        assert s.record.section == EQUIPPED
+        navigate(mut s, "Return")
+        assert s.record.checked.is_empty()
+        let guide = Guide { title: "Guide", sections: [Section { title: "Skills", stages: [Stage { title: "A", rows: [Row { title: "Arc" }] }] }] }
+        activate(mut s, move guide, "abc")
+        assert s.guide.sections.len() == 2
+        assert s.guide.sections[0].stages[0].rows[0].title == "Arc"
+        let saved = std.json.decode<Saved>(std.json.encode(s.saved))?
+        assert saved.loadouts.get(name)?.rows[0].title == "Ice Strike"
+        assert saved.profiles.get(name)?.selected == source_digest("abc")
+    }
+}

@@ -60,6 +60,8 @@ priv struct Tracker {
     offset: u64 = 0,
     inode: u64 = 0,
     next: i64 = 0,
+    connecting: bool = false,
+    login: bool = false,
 }
 
 priv fn client_log(game: str) -> str needs { std.sys.Env } {
@@ -91,6 +93,22 @@ priv fn level_event(mut saved: Saved, line: str) -> str {
     key
 }
 
+// Instance details also occur on ordinary zone transitions. Require a preceding login connection.
+priv fn login_line(mut t: Tracker, line: str) {
+    let bracket = line.find("[") ?? return
+    let start = line.find("] ") ?? return
+    if start <= bracket || bracket > 90 { return }
+    let prefix = line[bracket..start]
+    let body = line[start + 2..line.len()].trim()
+    if prefix.starts_with("[INFO Client ") && body.starts_with("Connected to ") && body.contains(".login.pathofexile2.com in ") {
+        t.connecting = true
+    }
+    if t.connecting && prefix.starts_with("[DEBUG Client ") && body == "Got Instance Details from login server" {
+        t.connecting = false
+        t.login = true
+    }
+}
+
 // Read only complete new lines. A historical tail can fill levels but never change the selected character.
 priv fn read_levels(mut t: Tracker, mut saved: Saved) -> str needs { std.sys.Fs } {
     if t.path.is_empty() { return "" }
@@ -99,6 +117,7 @@ priv fn read_levels(mut t: Tracker, mut saved: Saved) -> str needs { std.sys.Fs 
     let st = std.sys.Fs.stat_fd(fd) ?? return ""
     if !(st.kind is .File) { return "" }
     let initial = t.inode != st.inode || st.len < t.offset
+    if initial { t.connecting = false }
     if !initial && t.offset == st.len { return "" }
     let start = if initial { 0u64 } else { t.offset }
     let size = std.num.min(4_194_304u64, st.len - start)
@@ -112,6 +131,7 @@ priv fn read_levels(mut t: Tracker, mut saved: Saved) -> str needs { std.sys.Fs 
         if data[i] != 10 { continue }
         if (at == start || begin > 0) && i - begin < 512 {
             let line = std.text.from_utf8_slice(data[begin..i]) ?? ""
+            if !initial { login_line(mut t, line) }
             if line.contains(") is now level ") {
                 let who = level_event(mut saved, line)
                 if !who.is_empty() { changed = move who }
