@@ -31,7 +31,11 @@ priv fn save_in_dir(dir: str, leaf: str, text: str) -> bool needs { std.sys.Fs }
     let parent = std.path.parent(dir) ?? return false
     std.sys.Fs.make_dir_all(parent) ?? return false
     if !(std.sys.Fs.exists(dir) ?? false) {
-        std.sys.Fs.create_dir_mode(dir, 448) ?? return false
+        // A first import and the initial progress save may create the directory together.
+        std.sys.Fs.create_dir_mode(dir, 448) ?? {
+            let info = std.sys.Fs.lstat(dir) ?? return false
+            if !(info.kind is .Dir) { return false }
+        }
     }
     let path = std.path.join(dir, leaf)
     let file = std.sys.AtomicFile.create(path, 384) ?? return false

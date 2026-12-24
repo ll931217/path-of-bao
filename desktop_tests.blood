@@ -8,7 +8,7 @@ priv extern service DisplayTest {
 }
 
 test "Xvfb clipboard guide, navigation and click-through HUD" {
-    provide { std.sys.Host, Gtk, X11, Ocr, std.Unsafe, DisplayTest, std.mem.Arena } {
+    provide { std.sys.Host, std.tasks.PoolTasks, Gtk, X11, Ocr, std.Unsafe, DisplayTest, std.mem.Arena } {
         // Opt in only on a disposable display. This test takes the clipboard and grabs keys.
         if (std.sys.Env.var("BAO_TEST_X11") ?? "") != "1" { return }
         Gtk.backends(c"x11")
@@ -189,6 +189,12 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         X11.unref(image)
         Gtk.destroy(panel)
         assert scan_label(text).contains("lightningarrow")
+        toggle_hud(mut ui, mut keys)
+        assert keys.visible
+        Gtk.hide(ui.window)
+        let last = Gtk.now()
+        assert !frame(mut ui, mut s, mut keys, Map.new(), mut last)
+        assert keys.ready && !keys.visible && Gtk.visible(ui.hud.window) == 0
         close_hotkeys(mut keys)
         Gtk.destroy(ui.hud.window)
         Gtk.destroy(ui.window)
