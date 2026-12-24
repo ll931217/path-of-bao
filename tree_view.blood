@@ -2,7 +2,7 @@ namespace bao
 
 priv struct TreeView {
     canvas: u64 = 0, drawing: u64 = 0, scroll: u64 = 0,
-    cue: u64 = 0, name: u64 = 0, tip: u64 = 0, mark: u64 = 0,
+    cue: u64 = 0, name: u64 = 0, tip: u64 = 0, mark: u64 = 0, undo: u64 = 0,
     show_list: u64 = 0, zoom: u64 = 0, jump: u64 = 0, ascend: u64 = 0,
     width: i32 = 0, height: i32 = 0, overview: bool = false,
     focus: u64 = 0, path: Route = Route {}, hit: Vec<(u64, u64)> = [],
@@ -32,13 +32,16 @@ priv fn tree_view(parent: u64, scroll: u64) -> TreeView needs { Gtk, std.mem.Are
     Gtk.align(tip, 0.0)
     Gtk.ellipsis(tip, 3)
     Gtk.pack(lower, tip, 1, 1, 0)
+    let undo = Gtk.toggle(c"UNDO SCAN")
+    Gtk.tooltip(undo, c"Remove only the checks added by the last passive scan for this build")
+    Gtk.add(lower, undo)
     let zoom = Gtk.toggle(c"OVERVIEW")
     let show_list = Gtk.toggle(c"LIST")
     Gtk.add(lower, zoom)
     Gtk.add(lower, show_list)
     Gtk.pack(parent, scroll, 1, 1, 0)
     Gtk.add(parent, lower)
-    TreeView { canvas, scroll, cue, name, tip, mark, jump, ascend, zoom, show_list }
+    TreeView { canvas, scroll, cue, name, tip, mark, undo, jump, ascend, zoom, show_list }
 }
 
 priv fn tree_mode(t: TreeView) needs { Gtk } {
@@ -55,6 +58,7 @@ priv fn refresh_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gt
     let focus = if i == s.section { s.row } else if path.next >= 0 { path.next.to_u64() }
         else if path.ascend >= 0 { path.ascend.to_u64() } else { 0 }
     let row = rows[focus]
+    if s.record.scan_added.is_empty() { Gtk.hide(t.undo) } else { Gtk.show(t.undo) }
     let taken = path.checked[focus]
     let next = path.next == focus.to_i32()
     let asc = path.ascend == focus.to_i32()
@@ -85,6 +89,11 @@ priv fn refresh_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gt
 }
 
 priv fn tree_input(t: TreeView, mut s: Session, i: u64) -> bool needs { Gtk } {
+    if clicked(t.undo) {
+        if s.section != i { select_section(mut s, i) }
+        undo_passives(mut s)
+        return true
+    }
     let target = t.focus
     let mark = clicked(t.mark)
     if clicked(t.jump) && t.path.next >= 0 { target = t.path.next.to_u64() }

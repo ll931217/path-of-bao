@@ -33,7 +33,7 @@ priv fn capture_game() -> u64 needs { X11, Ocr } {
     let height = Ocr.height(window)
     if width < 640 || width > 8192 || height < 400 || height > 4320 { return 0 }
     X11.trap(display)
-    let frame = Ocr.capture(window, 0, 0, std.num.min(width, height * 5 / 4), height)
+    let frame = Ocr.capture(window, 0, 0, width, height)
     if X11.untrap(display) != 0 {
         if frame != 0 { X11.unref(frame) }
         return 0
@@ -101,6 +101,6 @@ priv fn read_panel(frame: u64, saved: Saved) -> Reading needs { X11, Ocr, std.Un
     let skills = recognize_region(api, frame, Region { x: 258, y: 164, w: 380, h: 1430, threshold: 85 }, 11)
     let tooltip = recognize_region(api, frame, Region { x: 650, y: 28, w: 1700, h: 1550, threshold: 134 }, 11)
     let rows = scan_rows(catalog, skills, tooltip)
-    if rows.is_empty() { return Reading { error: "No match. Open Character or Skills and retry." } }
+    if rows.is_empty() { return Reading { error: "No match. Show the tree start, Character or Skills." } }
     Reading { rows: move rows }
 }

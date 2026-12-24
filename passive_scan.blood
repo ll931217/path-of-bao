@@ -1,0 +1,235 @@
+namespace bao
+
+// A scan lives only for the duration of one shortcut press. Work in image
+// coordinates, independent of window position, UI language and monitor DPI.
+priv struct TreeFrame {
+    width: i32, height: i32,
+    light: Vec<u8> = [], stars: Vec<(i32, i32)> = [],
+}
+
+priv fn tree_frame(frame: u64) -> TreeFrame needs { Ocr, std.Unsafe } {
+    let width = Ocr.w(frame)
+    let height = Ocr.h(frame)
+    let step = Ocr.channels(frame).to_u64()
+    let stride = Ocr.stride(frame).to_u64()
+    let data = std.ffi.Ptr.from_raw<u8>(Ocr.pixels(frame))
+    let empty = TreeFrame { width: 0, height: 0 }
+    if width < 300 || height < 240 || width > 8192 || height > 4320 || data.is_null() ||
+        step < 3 || stride < step * width.to_u64() { return empty }
+    let f = TreeFrame { width, height, light: Vec.with_capacity<u8>((width * height).to_u64()) }
+    let peaks: Vec<i32> = []
+    for y in 0..height.to_u64() {
+        for x in 0..width.to_u64() {
+            let offset = stride * y + x * step
+            let r = data.read_at(offset)
+            let g = data.read_at(offset + 1)
+            let b = data.read_at(offset + 2)
+            if r > 190 && g > 165 && b > 85 && b < r && r > g && y > height.to_u64() / 20 && y < height.to_u64() * 9 / 10 {
+                if peaks.len() > 90000 { return empty }
+                peaks.push(f.light.len().to_i32())
+            }
+            f.light.push(std.num.min(r, g))
+        }
+    }
+    // Find compact gold highlights. Flat bright areas, labels and long strokes
+    // cannot serve as the starting star.
+    let visited = Set.new<i32>()
+    for at in peaks { let _ = visited.insert(at) }
+    for at in peaks {
+        if !visited.remove(at) { continue }
+        let pending: Vec<i32> = [at]
+        let left = at % width
+        let right = left
+        let top = at / width
+        let bottom = top
+        let cursor: u64 = 0
+        while cursor < pending.len() {
+            let k = pending[cursor]
+            cursor += 1
+            left = std.num.min(left, k % width)
+            right = std.num.max(right, k % width)
+            top = std.num.min(top, k / width)
+            bottom = std.num.max(bottom, k / width)
+            for d in [-1i32, 1, -width, width] {
+                if visited.remove(k + d) { pending.push(k + d) }
+            }
+        }
+        let w = right - left + 1
+        let h = bottom - top + 1
+        if cursor < 5 || w > h * 2 || h > w * 2 || w > 96 || h > 96 { continue }
+        f.stars.push(((left + right) / 2, (top + bottom) / 2))
+        if f.stars.len() > 256 { return empty }
+    }
+    f
+}
+
+@derive(Copy)
+priv struct Projection { x: f64, y: f64, scale: f64 }
+
+priv fn intensity(f: TreeFrame, x: i32, y: i32) -> i32 {
+    if x < 0 || y < 0 || x >= f.width || y >= f.height { return 0 }
+    f.light[(y * f.width + x).to_u64()].to_i32()
+}
+
+// An allocated socket has a bright rim around most of its circumference,
+// with a darker band outside. A highlight or single line is insufficient.
+priv fn rim(f: TreeFrame, pos: Projection, point: TreePoint) -> i32 {
+    let x = pos.x + point.x * pos.scale
+    let y = pos.y + point.y * pos.scale
+    let radius = pos.scale * if point.keystone { 94.0 } else if point.notable { 63.0 } else { 41.0 }
+    if x < radius || y < radius || x + radius >= f.width.to_f64() || y + radius >= f.height.to_f64() { return 0 }
+    let sum: i32 = 0
+    let contrast: i32 = 0
+    let bright: i32 = 0
+    for (dx, dy) in [(1.0f64, 0.0f64), (0.707, 0.707), (0.0, 1.0), (-0.707, 0.707),
+                     (-1.0, 0.0), (-0.707, -0.707), (0.0, -1.0), (0.707, -0.707)] {
+        let a = radius * dx
+        let b = radius * dy
+        let value = intensity(f, (x + a + 0.5).to_i32(), (y + b + 0.5).to_i32())
+        let outer = intensity(f, (x + 1.82 * a + 0.5).to_i32(), (y + 1.82 * b + 0.5).to_i32())
+        if value >= 65 { bright += 1 }
+        sum += std.num.min(155, value)
+        contrast += value - outer
+    }
+    if bright < 5 || sum < 530 || contrast < 140 { return 0 }
+    sum + contrast
+}
+
+priv struct TreeMatch {
+    score: i32 = 0, ids: Vec<str> = [], position: Projection = Projection { x: 0.0, y: 0.0, scale: 0.0 }
+}
+
+priv fn trace_lights(f: TreeFrame, tree: Map<str, TreePoint>, root: TreePoint, pos: Projection) -> TreeMatch {
+    let result = TreeMatch { position: pos }
+    let visited = Set.new<str>()
+    let _ = visited.insert(root.id.clone())
+    let queue = root.links.clone()
+    let cursor: u64 = 0
+    while cursor < queue.len() && cursor < 512 {
+        let id = queue[cursor].clone()
+        cursor += 1
+        if !visited.insert(id.clone()) { continue }
+        let .Some(node) = tree.lookup(id) else { continue }
+        if node.start || node.ascendancy { continue }
+        let confidence = rim(f, pos, node)
+        if confidence == 0 { continue }
+        result.score += confidence
+        result.ids.push(move id)
+        for link in node.links { queue.push(link.clone()) }
+    }
+    result
+}
+
+// Verify a second, independent landmark. On a skills panel, or a different
+// class, a handful of unrelated icons can still line up with the starter branch.
+priv fn portrait(f: TreeFrame, p: Projection) -> bool {
+    let samples: i32 = 0
+    let hits: i32 = 0
+    for k in 0..72 {
+        let angle = (k.to_f64() + 0.5) * 0.08726646259971647
+        let dx = std.f64.cos(angle) * p.scale
+        let dy = std.f64.sin(angle) * p.scale
+        let a = (p.x + 1630.0 * dx + 0.5).to_i32()
+        let b = (p.y + 1630.0 * dy + 0.5).to_i32()
+        if a < 0 || b < 0 || a >= f.width || b >= f.height { continue }
+        let outer = intensity(f, a, b)
+        let inner = intensity(f, (p.x + 1420.0 * dx + 0.5).to_i32(), (p.y + 1420.0 * dy + 0.5).to_i32())
+        let peak: i32 = 0
+        for r in [1490.0f64, 1510.0, 1530.0, 1550.0] {
+            peak = std.num.max(peak, intensity(f, (p.x + r * dx + 0.5).to_i32(), (p.y + r * dy + 0.5).to_i32()))
+        }
+        samples += 1
+        if peak >= std.num.max(inner, outer) + 10 { hits += 1 }
+    }
+    samples >= 30 && hits * 10 >= samples * 6
+}
+
+priv fn locate_tree(f: TreeFrame, tree: Map<str, TreePoint>, root: TreePoint) -> TreeMatch {
+    // The game draws the star on the portrait's rim. PoB places its abstract
+    // start slightly inside that circle. The six class sectors are 60° apart.
+    let ax = if root.x < -900.0 { -1351.0 } else if root.x > 900.0 { 1351.0 } else { 0.0 }
+    let ay = (if ax == 0.0 { 1560.0 } else { 780.0 }) * if root.y < 0.0 { -1.0 } else { 1.0 }
+    let best = TreeMatch {}
+    let other: i32 = 0
+    for (x, y) in f.stars {
+        let candidate = TreeMatch {}
+        let scale: f64 = 0.042
+        while scale < 0.85 {
+            let pos = Projection { x: x.to_f64() - ax * scale, y: y.to_f64() - ay * scale, scale }
+            scale *= 1.016
+            let plausible = for id in root.links {
+                let .Some(first) = tree.lookup(id) else { continue }
+                if !first.ascendancy && rim(f, pos, first) > 0 { break true }
+            } else { false }
+            if !plausible { continue }
+            let trial = trace_lights(f, tree, root, pos)
+            if trial.ids.len() >= 3 && trial.score > candidate.score && portrait(f, pos) { candidate = move trial }
+        }
+        if candidate.ids.len() < 3 { continue }
+        if candidate.score > best.score {
+            other = best.score
+            best = move candidate
+        } else { other = std.num.max(other, candidate.score) }
+    }
+    if best.score == 0 || other * 5 > best.score * 4 { return TreeMatch {} }
+    let p = best.position
+    for k in 0..41 {
+        let delta = (k.to_f64() - 20.0) * p.scale * 0.0006
+        for dx in [-1.0f64, 0.0, 1.0] {
+            for dy in [-1.0f64, 0.0, 1.0] {
+                let trial = trace_lights(f, tree, root, Projection {
+                    x: p.x - ax * delta + dx, y: p.y - ay * delta + dy, scale: p.scale + delta,
+                })
+                if trial.score > best.score { best = move trial }
+            }
+        }
+    }
+    best
+}
+
+priv fn passive_root(s: Session, rows: Vec<Row>) -> Option<TreePoint> {
+    let base = s.guide.base.clone()
+    if base.is_empty() && s.saved.profiles.lookup(s.saved.character) is .Some(profile) {
+        base = profile.role.clone()
+    }
+    for row in rows {
+        let .Some(point) = s.tree.lookup(row.node) else { continue }
+        if point.start && !point.ascendancy && (base.is_empty() || point.classes.contains(base)) {
+            return .Some(point.clone())
+        }
+        for id in point.links {
+            let .Some(start) = s.tree.lookup(id) else { continue }
+            if start.start && !start.ascendancy && start.classes.contains(base) { return .Some(start.clone()) }
+        }
+    }
+    .None
+}
+
+// Merge positive evidence only. Unseen, cropped and refunded points remain
+// untouched. Manual edits and linked exports never become part of scan undo.
+priv fn merge_passives(mut s: Session, i: u64, stage: u64, ids: Vec<str>) -> u64 {
+    let rows = s.guide.sections[i].stages[stage].rows
+    let path = route(s, i, stage)
+    let added: Vec<str> = []
+    for id in ids {
+        let j = path.plan.get(id) ?? continue
+        if path.checked[j] || rows[j].detail.starts_with("Refund") || rows[j].detail.starts_with("Reassign") { continue }
+        let key = "Passives/$stage/$j"
+        if !added.contains(key) { added.push(move key) }
+    }
+    let count = added.len()
+    if count > 0 {
+        for key in added { s.record.checked.push(key.clone()) }
+        s.record.scan_added = move added
+    }
+    select_section(mut s, i)
+    select_stage(mut s, stage)
+    count
+}
+
+priv fn undo_passives(mut s: Session) {
+    let added = s.record.scan_added.clone()
+    s.record.checked = s.record.checked.filter { key => !added.contains(key) }
+    s.record.scan_added.clear()
+    aim(mut s)
+}

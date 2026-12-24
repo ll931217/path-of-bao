@@ -40,6 +40,27 @@ priv fn apply_reading(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     save_progress(ui, mut s)
 }
 
+priv fn scan_passives(frame: u64, mut ui: Manager, mut s: Session)
+    -> bool needs { Gtk, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env, std.mem.Arena } {
+    if s.saved.character.is_empty() || ui.picker.needs_identity || s.tree.is_empty() { return false }
+    for i in 0..s.guide.sections.len() {
+        if s.guide.sections[i].title != "Passives" { continue }
+        let stage = ui.panes[i].stage
+        let .Some(root) = passive_root(s, s.guide.sections[i].stages[stage].rows) else { return false }
+        let found = locate_tree(tree_frame(frame), s.tree, root)
+        if found.ids.is_empty() { return false }
+        let count = merge_passives(mut s, i, stage, found.ids)
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        save_progress(ui, mut s)
+        let summary = if count == 0 { "No new planned points visible" } else { "Added $count planned passives" }
+        message(ui, ctext("${s.saved.character} · $summary. Review the tree or zoom out in game and scan again."), false)
+        if Gtk.visible(ui.hud.window) != 0 { Gtk.text(ui.hud.upcoming, ctext(summary)) }
+        return true
+    }
+    false
+}
+
 // The only screen read is here, reached directly from the manual shortcut.
 // Hide the click-through HUD while grabbing the game so its labels cannot become OCR input.
 priv fn scan_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
@@ -59,6 +80,7 @@ priv fn scan_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map
         return
     }
     defer { X11.unref(frame) }
+    if scan_passives(frame, mut ui, mut s) { return }
     let result = read_panel(frame, s.saved)
     apply_reading(mut ui, mut s, mut keys, names, move result)
 }

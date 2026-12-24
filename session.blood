@@ -6,6 +6,7 @@ pub struct Record {
     pub section: str = "",
     pub positions: Map<str, u64> = Map.new(),
     pub checked: Vec<str> = [],
+    pub scan_added: Vec<str> = [],
 }
 
 @derive(std.Json)
@@ -153,6 +154,7 @@ priv fn navigate(mut s: Session, key: str) {
             if s.record.section == "Passives" && route(s, s.section, s.stage).locked[s.row] { return }
             let id = "${position(s)}/${s.row}"
             if s.record.checked.contains(id) {
+                s.record.scan_added = s.record.scan_added.filter { entry => entry != id }
                 s.record.checked = s.record.checked.filter { entry => entry != id }
             } else {
                 s.record.checked.push(move id)
