@@ -8,11 +8,13 @@ On Arch, install `clang`, `gtk3`, `libx11`, `libxcb` and `libxext`. Install [Blo
 
 ```sh
 blood build -o path-of-bao
+install -Dm644 assets/icon.svg "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/path-of-bao.svg"
+gtk-update-icon-cache -ft "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
 ./path-of-bao --fetch-tree
 ./path-of-bao
 ```
 
-The optional second command uses `curl` to download the [PoB2 1.0 passive tree](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/1_0/tree.json), verify the download with Blood and cache node names. Other tree versions, PoE1 and unknown nodes show IDs. All other functions work offline.
+The optional `--fetch-tree` command uses `curl` to download the [PoB2 1.0 passive tree](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/b949cfcb0de85effa68285cc86835b081a545258/src/TreeData/1_0/tree.json), verify the download with Blood and cache node names. Other tree versions, PoE1 and unknown nodes show IDs. All other functions work offline.
 
 Open the manager on a separate workspace or monitor and leave it running. Copy the export code from Path of Building and click **Paste PoB code**. This also accepts long or multiline exports. Links require the underlying code. **Open build** also accepts local XML, text codes and PoE2 planner files. To start with a specific guide, use `./path-of-bao --hud "/path/to/guide.build"`.
 

@@ -54,6 +54,10 @@ priv extern service Gtk {
     fn fixed() -> u64 = "gtk_fixed_new"
     fn put(parent: u64, child: u64, x: i32, y: i32) = "gtk_fixed_put"
     fn move_child(parent: u64, child: u64, x: i32, y: i32) = "gtk_fixed_move"
+    fn icon_theme() -> u64 = "gtk_icon_theme_get_default"
+    fn has_icon(theme: u64, name: std.ffi.CStr) -> i32 = "gtk_icon_theme_has_icon"
+    fn app_icon(name: std.ffi.CStr) = "gtk_window_set_default_icon_name"
+    fn image_file(path: std.ffi.CStr) -> u64 = "gtk_image_new_from_file"
     fn image(name: std.ffi.CStr, size: i32) -> u64 = "gtk_image_new_from_icon_name"
     fn button_image(button: u64, image: u64) = "gtk_button_set_image"
     fn always_image(button: u64, always: i32) = "gtk_button_set_always_show_image"
@@ -95,6 +99,7 @@ priv extern service Gtk {
     fn set_folder(dialog: u64, path: std.ffi.CStr) -> i32 = "gtk_file_chooser_set_current_folder"
     fn filter_new() -> u64 = "gtk_file_filter_new"
     fn pattern(filter: u64, glob: std.ffi.CStr) = "gtk_file_filter_add_pattern"
+    fn filter_name(filter: u64, name: std.ffi.CStr) = "gtk_file_filter_set_name"
     fn filter_add(dialog: u64, filter: u64) = "gtk_file_chooser_add_filter"
     fn run(dialog: u64) -> i32 = "gtk_dialog_run"
     fn filename(dialog: u64) -> Option<std.ffi.CStr> = "gtk_file_chooser_get_filename"
@@ -122,11 +127,13 @@ priv fn choose_path(parent: u64, mode: str, game: str) -> str needs { Gtk, std.m
     defer { Gtk.destroy(dialog) }
     let _ = Gtk.add_button(dialog, c"Cancel", -6)
     Gtk.add_class(Gtk.style(dialog), c"bao-dialog")
-    let accept = Gtk.add_button(dialog, if mode == "install" { c"Install" } else { c"Select" }, -3)
+    let action_name = if folder { c"Select folder" } else if mode == "open" { c"Open" } else { c"Install" }
+    let accept = Gtk.add_button(dialog, action_name, -3)
     Gtk.add_class(Gtk.style(accept), c"primary")
     Gtk.default_response(dialog, -3)
     if !folder {
         let filter = Gtk.filter_new()
+        Gtk.filter_name(filter, if mode == "open" { c"Guides (.build, .xml, .txt)" } else { c"Game files (.build, .filter)" })
         Gtk.pattern(filter, c"*.[bB][uU][iI][lL][dD]")
         if mode == "open" {
             Gtk.pattern(filter, c"*.[xX][mM][lL]")

@@ -15,14 +15,13 @@ window, button, label, entry, menuitem, treeview {
   font: 14px "Inter", sans-serif; text-shadow: none;
 }
 .bao label, .hud label { color: @ink; }
-.bao .brand, .hud .brand { font-weight: 800; font-size: 16px; letter-spacing: -0.4px; }
+.bao .brand, .hud .brand { font-weight: 700; font-size: 17px; letter-spacing: -0.4px; }
 .bao .heading, .hud .heading { font-weight: 600; font-size: 21px; letter-spacing: -0.5px; }
 .bao .counter { color: @muted; font-size: 14px; }
 .bao .muted, .hud .muted, .bao .status, .bao .game { color: @muted; font-size: 13px; }
 .bao .error { color: #fb9890; }
 .bao .row-title { font-weight: 500; }
 .bao .empty-title { font-size: 22px; font-weight: 600; }
-.bao .empty-icon { color: @subtle; }
 .bao .legend label, .hud .legend label { color: @muted; font-size: 12px; }
 .bao .legend .key, .hud .legend .key {
   color: @ink; font: 11px "JetBrains Mono", monospace; background: @edge;
@@ -34,7 +33,7 @@ button, entry {
   transition: background-color 130ms ease-out, border-color 130ms ease-out, box-shadow 160ms ease-out;
 }
 button label, .bao button label { font-size: 13px; font-weight: 500; }
-button image { margin-right: 3px; color: inherit; -gtk-icon-shadow: none; }
+button image { margin-right: 4px; color: inherit; -gtk-icon-shadow: none; }
 button:hover { background: #28282b; border-color: #45454b; }
 button:active { background: #37373b; }
 entry:focus { border-color: @muted; }
@@ -70,7 +69,7 @@ separator { background: @edge; min-height: 1px; }
 .bao list row:last-child { border-bottom: 0; border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
 .bao list row:hover { background: #202023; }
 .bao list row:selected { background: #232326; box-shadow: inset 3px 0 @accent; }
-.bao list row:focus { outline-offset: -1px; outline-width: 1px; outline-color: #52525b; }
+.bao list row:focus { outline-offset: -1px; outline-width: 1px; outline-color: #45454a; }
 .bao switch {
   background: #4c4c54; color: transparent; border: 0; border-radius: 20px; padding: 2px;
   min-width: 40px; min-height: 16px; box-shadow: none;

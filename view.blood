@@ -41,7 +41,15 @@ priv fn action(name: std.ffi.CStr, icon: std.ffi.CStr) -> u64 needs { Gtk } {
     button
 }
 
-priv fn brand(parent: u64) needs { Gtk } {
+priv fn logo(size: i32) -> u64 needs { Gtk } {
+    if Gtk.has_icon(Gtk.icon_theme(), c"path-of-bao") != 0 {
+        return Gtk.image(c"path-of-bao", size)
+    }
+    Gtk.image_file(c"assets/icon.svg")
+}
+
+priv fn brand(parent: u64, size: i32) needs { Gtk } {
+    Gtk.add(parent, logo(size))
     Gtk.add(parent, styled(Gtk.label(c"Path of Bao"), c"brand"))
 }
 
@@ -79,7 +87,7 @@ priv fn panel() -> Panel needs { Gtk, std.mem.Arena } {
     Gtk.add(win, body)
     let top = Gtk.box_new(0, 8)
     Gtk.add(body, top)
-    brand(top)
+    brand(top, 1)
     Gtk.pack(top, Gtk.box_new(0, 0), 1, 1, 0)
     let section = Gtk.label(c"")
     Gtk.add(top, section)
@@ -106,6 +114,7 @@ priv fn panel() -> Panel needs { Gtk, std.mem.Arena } {
 }
 
 priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
+    Gtk.app_icon(c"path-of-bao")
     let css = Gtk.css()
     let _ = Gtk.css_data(css, ctext(STYLE), -1, 0)
     Gtk.apply_css(Gtk.screen(), css, 600)
@@ -119,7 +128,7 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Gtk.add(window, body)
     let top = Gtk.box_new(0, 10)
     Gtk.add(body, top)
-    brand(top)
+    brand(top, 3)
     Gtk.pack(top, Gtk.box_new(0, 0), 1, 1, 0)
     let paste = action(c"Paste PoB code", c"edit-paste-symbolic")
     let open = action(c"Open build", c"document-open-symbolic")
@@ -132,7 +141,7 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     let empty = Gtk.box_new(1, 12)
     Gtk.pack(body, empty, 1, 1, 0)
     Gtk.valign(empty, 3)
-    Gtk.add(empty, styled(Gtk.image(c"view-list-symbolic", 6), c"empty-icon"))
+    Gtk.add(empty, logo(6))
     Gtk.add(empty, styled(Gtk.label(c"Choose a build to follow"), c"empty-title"))
     Gtk.add(empty, styled(Gtk.label(c"Paste a Path of Building export or open a .build, .xml or .txt file."), c"muted"))
     let guide = Gtk.box_new(1, 14)
@@ -177,7 +186,7 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Gtk.ellipsis(game, 2)
     Gtk.pack(files, game, 1, 1, 0)
     Gtk.add(files, install)
-    let status = label(body, "Installed files appear in the game. Your progress stays on this device.", "status", true)
+    let status = label(body, "Use Install to add a planner build or loot filter to the selected game folder.", "status", true)
     Gtk.show(window)
     Gtk.hide(guide)
     Gtk.sensitive(toggle, 0)
@@ -190,7 +199,7 @@ priv fn render_panel(p: Panel, s: Session, stage: Stage) needs { Gtk, std.mem.Ar
     let after = s.row + 1
     let upcoming = if after < stage.rows.len() { "Next    ${stage.rows[after].title}" } else { "End of stage" }
     Gtk.text(p.section, ctext(s.record.section))
-    Gtk.text(p.counter, ctext("$after of ${stage.rows.len()}"))
+    Gtk.text(p.counter, ctext("Item $after of ${stage.rows.len()}"))
     Gtk.text(p.stage, ctext("${s.guide.title}    /    ${stage.title}"))
     Gtk.text(p.title, ctext("$mark${row.title}"))
     Gtk.text(p.detail, ctext(row.detail))
@@ -259,7 +268,7 @@ priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
         if enabled { checked += 1 }
         Gtk.set_checked(ui.checks[i], if enabled { 1 } else { 0 })
     }
-    Gtk.text(ui.count, ctext("$checked of $total"))
+    Gtk.text(ui.count, ctext("$checked of $total checked"))
     animate_progress(mut ui.animation, checked.to_f64() / total.to_f64())
     let target = Gtk.row(ui.list, s.row.to_i32())
     Gtk.select(ui.list, target)
