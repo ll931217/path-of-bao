@@ -1,0 +1,98 @@
+namespace bao
+
+priv struct SupportPrint { name: str, code: Vec<u8> }
+
+// Sample the inner disc on an 8x8 grid. Skip corners and average 16
+// subpixels per cell to dampen differences from scaling and antialiasing.
+// The first three bytes encode colour balance. The other 44 compare each
+// cell with the disc's mean channels, luminance and local colour ordering.
+priv fn support_code(rgb: [u8], width: i32, x: i32, y: i32, radius: i32) -> Vec<u8> {
+    let cells: Vec<(u32, u32, u32)> = []
+    let red: u32 = 0
+    let green: u32 = 0
+    let blue: u32 = 0
+    for row in 0..8 {
+        let v = row.to_i32() * 2 - 7
+        for col in 0..8 {
+            let u = col.to_i32() * 2 - 7
+            if u * u + v * v > 52 { continue }
+            let r: u32 = 0
+            let g: u32 = 0
+            let b: u32 = 0
+            for j in 0..4 {
+                let py = (y * 32 + (v * 4 + 2 * j.to_i32() - 3) * radius) / 32
+                for i in 0..4 {
+                    let px = (x * 32 + (u * 4 + 2 * i.to_i32() - 3) * radius) / 32
+                    let at = ((py * width + px) * 3).to_u64()
+                    r += rgb[at].to_u32()
+                    g += rgb[at + 1].to_u32()
+                    b += rgb[at + 2].to_u32()
+                }
+            }
+            cells.push((r, g, b))
+            red += r
+            green += g
+            blue += b
+        }
+    }
+    let sum = red + green + blue
+    if sum < 44 * 16 * 3 * 18 { return [] }
+    let code: Vec<u8> = []
+    for value in [red, green, blue] { code.push(((value * 100 + sum / 2) / sum).to_u8()) }
+    for (r, g, b) in cells {
+        let bits: u8 = 0
+        let light = (r + g + b) * 44
+        if r * 44 > red { bits |= 1 }
+        if g * 44 > green { bits |= 2 }
+        if b * 44 > blue { bits |= 4 }
+        if light > sum { bits |= 8 }
+        if r > g + 192 { bits |= 16 }
+        if g > b + 192 { bits |= 32 }
+        if b > r + 192 { bits |= 64 }
+        if light * 2 > sum * 3 { bits |= 128 }
+        code.push(bits)
+    }
+    code
+}
+
+priv fn support_prints() -> Vec<SupportPrint> {
+    let prints: Vec<SupportPrint> = []
+    for line in SUPPORT_INDEX.lines() {
+        if line.len() < 65 { continue }
+        let code = std.enc.base64_decode_vec(line[0..64], .Url) ?? continue
+        if code.len() == 47 { prints.push(SupportPrint { name: line[65..line.len()].clone(), code: move code }) }
+    }
+    prints
+}
+
+// Compare the best alignment per *icon*, so adjacent offsets do not compete
+// with each other. Shared artwork participates as a veto with no name.
+priv fn icon_match(book: Vec<SupportPrint>, samples: Vec<Vec<u8>>) -> str {
+    let best: u32 = 1000
+    let second: u32 = 1000
+    let name = ""
+    for icon in book {
+        let score: u32 = 1000
+        for sample in samples {
+            let color: u32 = 0
+            for i in 0..3 {
+                let a = icon.code[i]
+                let b = sample[i]
+                color += (if a > b { a - b } else { b - a }).to_u32()
+            }
+            if color > 26 { continue }
+            let d = color / 2
+            for i in 3..47 {
+                d += std.u8.popcount(icon.code[i] ^ sample[i]).to_u32()
+            }
+            score = std.num.min(score, d)
+        }
+        if score < best {
+            second = best
+            best = score
+            name = icon.name.clone()
+        } else if score < second { second = score }
+    }
+    if best > 46 || second < best + 7 { return "" }
+    name
+}

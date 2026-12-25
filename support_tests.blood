@@ -1,0 +1,50 @@
+namespace bao
+
+test "every support fingerprint has a clear identity or vetoes an ambiguous match" {
+    let book = support_prints()
+    assert book.len() == 392
+    let shared: u64 = 0
+    for icon in book {
+        if icon.name.is_empty() { shared += 1 }
+        assert icon_match(book, [icon.code.clone()]) == icon.name
+    }
+    assert shared == 33
+    let other = book[0].clone()
+    other.name = "Unrelated"
+    other.code[10] ^= 1
+    assert icon_match([book[0].clone(), other.clone()], [book[0].code.clone()]).is_empty()
+}
+
+test "socket detection ignores empty rims, active icons and duplicate supports" {
+    let rgb = Vec.with_capacity<u8>(1920000)
+    for _ in 0..1920000 { rgb.push(0) }
+    assert socket_rows(rgb).is_empty()
+    for (x, y) in [(136i32, 252i32), (239, 252), (327, 252), (239, 421)] {
+        for j in 0..45 {
+            for i in 0..45 {
+                let dx = i.to_i32() - 22
+                let dy = j.to_i32() - 22
+                let dist = dx * dx + dy * dy
+                let at = (((y + dy) * 640 + x + dx) * 3).to_u64()
+                if dist >= 390 && dist <= 410 {
+                    rgb[at] = 222
+                    rgb[at + 1] = 184
+                    rgb[at + 2] = 68
+                } else if dist < 340 && x != 327 {
+                    rgb[at] = if dx < 0 { 220 } else { 90 }
+                    rgb[at + 1] = if dy > 0 { 70 } else { 160 }
+                    rgb[at + 2] = 25
+                }
+            }
+        }
+    }
+    let sockets = socket_rows(rgb)
+    assert sockets.len() == 3
+    let rows: Vec<Row> = [Row { title: "Arc", detail: "Skill" }]
+    let book: Vec<SupportPrint> = [SupportPrint { name: "Synthetic", code: support_code(rgb, 640, 239, 252, 16) }]
+    assert support_code(rgb, 640, 327, 252, 16).is_empty()
+    support_icons(rgb, book, mut rows)
+    assert rows.len() == 2 && rows[1].title == "Synthetic" && rows[1].detail == "Support gem"
+    support_icons(rgb, book, mut rows)
+    assert rows.len() == 2
+}

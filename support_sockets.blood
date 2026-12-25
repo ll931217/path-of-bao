@@ -1,0 +1,73 @@
+namespace bao
+
+// Normalise the upper left portion to 1200px viewport height. The row
+// positions can change with scrolling or embedded skills. Find the gilt
+// socket rims at the five support columns, excluding the active skill.
+@derive(Copy)
+priv struct Socket { x: i32, y: i32, score: i32 }
+
+priv fn socket_score(rgb: [u8], x: i32, y: i32) -> i32 {
+    let hits: i32 = 0
+    let score: i32 = 0
+    for (u, v) in [(0i32, -20i32), (0, 20), (20, 0), (-20, 0),
+        (12, 16), (16, 12), (-12, 16), (-16, 12), (12, -16), (16, -12), (-12, -16), (-16, -12)] {
+        let i = (((y + v) * 640 + x + u) * 3).to_u64()
+        let r = rgb[i].to_i32()
+        let g = rgb[i + 1].to_i32()
+        let b = rgb[i + 2].to_i32()
+        if r > 100 && g > 75 && r > b + 32 {
+            hits += 1
+            score += r + g - b
+        }
+    }
+    if hits < 8 { return 0 }
+    score
+}
+
+priv fn socket_rows(rgb: [u8]) -> Vec<Socket> {
+    let sockets: Vec<Socket> = []
+    if rgb.len() != 640 * 1000 * 3 { return sockets }
+    for center in [238i32, 327, 415, 504, 592] {
+        let best = Socket { x: 0, y: 0, score: 0 }
+        for row in 126..980 {
+            let y = row.to_i32()
+            if best.score > 0 && y > best.y + 40 {
+                sockets.push(best)
+                if sockets.len() >= 30 { return sockets }
+                best = Socket { x: 0, y: 0, score: 0 }
+            }
+            for offset in 0..15 {
+                let x = center + offset.to_i32() - 7
+                let score = socket_score(rgb, x, y)
+                if score > best.score { best = Socket { x, y, score } }
+            }
+        }
+        if best.score > 0 { sockets.push(best) }
+    }
+    sockets
+}
+
+priv fn support_icons(rgb: [u8], book: Vec<SupportPrint>, mut rows: Vec<Row>) {
+    let sockets = socket_rows(rgb)
+    if sockets.is_empty() { return }
+    let seen = Set.new<str>()
+    for row in rows { let _ = seen.insert(row.title.clone()) }
+    for socket in sockets {
+        let samples: Vec<Vec<u8>> = []
+        // The highlight on the glass and the gold rim are not part of the
+        // reference image. Try small offsets inside the rim, on this frame only.
+        for radius in 13..18 {
+            for dx in 0..4 {
+                for dy in 0..4 {
+                    let code = support_code(rgb, 640, socket.x + dx.to_i32() - 1, socket.y + dy.to_i32() - 1, radius.to_i32())
+                    if !code.is_empty() { samples.push(move code) }
+                }
+            }
+        }
+        if samples.is_empty() { continue }
+        let name = icon_match(book, samples)
+        if !name.is_empty() && seen.insert(name.clone()) {
+            rows.push(Row { title: move name, detail: "Support gem" })
+        }
+    }
+}
