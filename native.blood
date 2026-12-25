@@ -26,13 +26,14 @@ priv fn note_of(c: std.json.Cursor) -> str fails { std.json.Bad, InvalidGuide } 
     field_text(c, "additional_text")?
 }
 
-priv fn supports(c: std.json.Cursor) -> str fails { std.json.Bad, InvalidGuide } {
+priv fn supports(c: std.json.Cursor, mut identities: Vec<str>) -> str fails { std.json.Bad, InvalidGuide } {
     if c.kind()? is .Str { return "" }
     let .Some(list) = c.get_field("support_skills")? else { return "" }
     let lines: Vec<str> = []
     while list.next_elem()? is .Some(gem) {
         if lines.len() >= 2048 { fail InvalidGuide {} }
         let name = gem_name(entry_id(gem, "id")?)
+        identities.push(name.clone())
         lines.push(combine("$name${levels(gem)?}", " — ", note_of(gem)?))
     }
     std.text.join(lines, " · ")
@@ -65,7 +66,10 @@ priv fn native_section(root: std.json.Cursor, key: str, title: str, stage: str, 
         let note = note_of(entry)?
         let level = levels(entry)?
         if key == "skills" {
-            rows.push(Row { title: "${gem_name(id)}$level", detail: combine(supports(entry)?, "\n", note) })
+            let skill = gem_name(id)
+            let linked: Vec<str> = []
+            let detail = combine(supports(entry, mut linked)?, "\n", note)
+            rows.push(Row { title: "$skill$level", skill, detail, supports: move linked })
         } else if key == "inventory_slots" {
             rows.push(Row { title: "$id$level", detail: combine(field_text(entry, "unique_name")?, "\n", note) })
         } else {

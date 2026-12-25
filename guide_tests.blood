@@ -28,6 +28,7 @@ test "PoB2 export with disabled gems, stages, passive changes, gear and UTF-8 no
     assert sets.len() == 2
     assert sets[0].rows.len() == 1
     assert sets[0].rows[0].title == "Main"
+    assert sets[0].rows[0].skill == "Maul" && sets[0].rows[0].supports[0] == "Rage"
     assert sets[0].rows[0].detail == "Maul 5 · Rage (+10%)"
     assert sets[1].rows[0].title == "Fire Storm"
     assert sets[1].rows[0].detail == ""
@@ -76,6 +77,7 @@ test "native planner string and object entries" {
     let skill = guide.sections[0].stages[0].rows[0]
     assert skill.title == "Bear Maul · Lv 1–30"
     assert skill.detail == "Rage · Fast — Swap"
+    assert skill.skill == "Bear Maul" && skill.supports[1] == "Fast"
     let gear = guide.sections[1].stages[0].rows[0]
     assert gear.title == "Ring"
     assert gear.detail == "Gold"

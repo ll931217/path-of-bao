@@ -61,6 +61,7 @@ priv fn character_snapshot(text: str) -> Snapshot fails { std.json.Bad, InvalidG
     }
     while skills.next_elem()? is .Some(item) {
         if gems.rows.len() >= 64 { fail InvalidGuide {} }
+        let start = gems.names.len()
         let title = item_title(item, mut gems.names)?
         let linked: Vec<str> = []
         if item.get_field("socketedItems")? is .Some(items) {
@@ -70,7 +71,8 @@ priv fn character_snapshot(text: str) -> Snapshot fails { std.json.Bad, InvalidG
                 linked.push(item_title(gem, mut gems.names)?)
             }
         }
-        gems.rows.push(Row { title, detail: std.text.join(linked, " · ") })
+        gems.rows.push(Row { title, detail: std.text.join(linked, " · "), skill: gems.names[start].clone(),
+            supports: gems.names.slice(start + 1, gems.names.len()) })
     }
     if !doc.at_end() { fail InvalidGuide {} }
     Snapshot { name, level, role, current, gems: move gems }
@@ -105,6 +107,9 @@ priv fn pob_snapshot(text: str, name: str) -> Option<Snapshot> {
                 }
                 if row.title.is_empty() { continue }
                 if gems.rows.len() >= 64 { return .None }
+                let start = gems.names.len() - linked.len() - 1
+                row.skill = gems.names[start].clone()
+                row.supports = gems.names.slice(start + 1, gems.names.len())
                 row.detail = std.text.join(linked, " · ")
                 gems.rows.push(move row)
             }
