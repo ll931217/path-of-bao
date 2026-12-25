@@ -93,7 +93,7 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         // restores separate sizes for the two column pairs and both row dividers.
         let extra = Stage { title: "Details", rows: [Row { title: "Details" }] }
         s.guide.sections.push(Section { title: "Notes", stages: [extra.clone()] })
-        s.guide.sections.push(Section { title: EQUIPPED, stages: [move extra] })
+        s.guide.sections.push(Section { title: "Other", stages: [move extra] })
         rebuild(mut ui, s)
         update_view(mut ui, s)
         let sizes = [("columns/0", 335i32), ("columns/2", 380i32), ("rows/0", 170i32), ("rows/1", 285i32)]

@@ -28,7 +28,8 @@ priv fn pane(box: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.me
     Gtk.request(box, 230, -1)
     let top = Gtk.box_new(0, 8)
     Gtk.add(box, top)
-    let header = styled(Gtk.toggle(ctext(std.text.ascii_upper_str(section.title))), c"section")
+    let heading = if section.title == EQUIPPED { "SKILLS" } else { std.text.ascii_upper_str(section.title) }
+    let header = styled(Gtk.toggle(ctext(heading)), c"section")
     Gtk.tooltip(header, c"Focus this section in the HUD")
     Gtk.add(top, header)
     let counter = styled(Gtk.label(c""), c"muted")
@@ -60,9 +61,24 @@ priv fn pane(box: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.me
         let content = Gtk.box_new(1, 4)
         Gtk.pack(line, content, 1, 1, 0)
         let title = label(content, row.title, "row-title", true)
-        if !row.detail.is_empty() { let _ = label(content, row.detail, "muted", true) }
+        let links = section.stages[stage].links
+        if !links.is_empty() {
+            for link in links[i].lines {
+                let pair = Gtk.box_new(0, 7)
+                Gtk.add(content, pair)
+                let tag = styled(Gtk.label(ctext(link.source)), c"link-source")
+                Gtk.request(tag, 54, -1)
+                Gtk.align(tag, 0.0)
+                Gtk.valign(tag, 1)
+                Gtk.add(pair, tag)
+                let text = Gtk.box_new(1, 0)
+                Gtk.pack(pair, text, 1, 1, 0)
+                let _ = label(text, link.text, link.style, true)
+                Gtk.tooltip(pair, c"✓ Matches the build    + Additional support    Scan shows visible sockets only")
+            }
+        } else if !row.detail.is_empty() { let _ = label(content, row.detail, "muted", true) }
         Gtk.add(list, line)
-        if section.title == EQUIPPED { continue }
+        if section.title == EQUIPPED || (!links.is_empty() && links[i].extra) { continue }
         let check = Gtk.switch_new()
         Gtk.valign(check, 3)
         Gtk.mnemonic(title, check)
@@ -75,6 +91,7 @@ priv fn pane(box: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.me
 priv fn band(title: str) -> u64 {
     match title {
         "Skills" | "Gear" => 0,
+        name if name == EQUIPPED => 0,
         "Passives" => 1,
         _ => 2,
     }

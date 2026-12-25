@@ -1,0 +1,118 @@
+namespace bao
+
+priv fn skill_key(row: Row) -> str {
+    let name = if row.skill.is_empty() { row.title.clone() } else { row.skill.clone() }
+    std.text.ascii_lower_str(name.trim()).replace(" ", "")
+}
+
+// The scanner cannot distinguish tiers. Compare the family only in that
+// case. Native planner identifiers spell the tier out at the end.
+priv fn link_key(name: str, scan: bool) -> str {
+    for (word, roman) in [(" One", " I"), (" Two", " II"), (" Three", " III"), (" Four", " IV"), (" Five", " V")] {
+        for suffix in [word.clone(), roman.clone()] {
+            if name.ends_with(suffix) {
+                let base = name[0..name.len() - suffix.len()]
+                return scan_label(if scan { base.clone() } else { "$base$roman" })
+            }
+        }
+    }
+    scan_label(name)
+}
+
+priv fn observed_line(plan: Row, actual: Row, scan: bool) -> LinkLine {
+    let source = if scan { "SCAN" } else { "EXPORT" }
+    // Older saved exports only have formatted text. Do not split the
+    // free-form notes and level labels to infer a relationship.
+    if !scan && actual.skill.is_empty() {
+        return LinkLine { source, text: combine(actual.title, " · ", actual.detail) }
+    }
+    if actual.supports.is_empty() {
+        return LinkLine { source, text: if scan { "Skill seen · Links unknown" } else { "No support gems" } }
+    }
+    let keys = Map.new<str, u64>()
+    for gem in plan.supports {
+        let key = link_key(gem, scan)
+        let n = keys.get(key) ?? 0
+        keys.insert(key.clone(), n + 1)
+    }
+    let names: Vec<str> = []
+    let extra = false
+    for gem in actual.supports {
+        let key = link_key(gem, scan)
+        let n = keys.get(key) ?? 0
+        if n > 0 {
+            keys.insert(key.clone(), n - 1)
+            names.push("✓ $gem")
+        } else {
+            extra = true
+            names.push("+ $gem")
+        }
+    }
+    LinkLine { source, text: std.text.join(names, "   "), style: if extra { "different" } else { "linked" } }
+}
+
+priv fn compare_source(mut stage: Stage, count: u64, rows: Vec<Row>, scan: bool) {
+    let source = if scan { "SCAN" } else { "EXPORT" }
+    let targets = Map.new<str, u64>()
+    for i in 0..count {
+        let key = skill_key(stage.rows[i])
+        // Multiple build groups can have the same active gem. Keep the
+        // observed group separate when we cannot identify a unique target.
+        let index = if targets.contains(key) { count } else { i }
+        targets.insert(key.clone(), index)
+    }
+    let seen = Set.new<u64>()
+    let unknown: Vec<str> = []
+    for row in rows {
+        if scan && row.detail == "Support gem" {
+            unknown.push(row.title.clone())
+            continue
+        }
+        let key = skill_key(row)
+        let i = targets.get(key) ?? count
+        if i < count {
+            let _ = seen.insert(i)
+            let line = observed_line(stage.rows[i], row, scan)
+            stage.links[i].lines.push(move line)
+        } else {
+            let text = if scan { std.text.join(row.supports, " · ") } else { row.detail.clone() }
+            let detail = if text.is_empty() { "No links shown" } else { text.clone() }
+            stage.rows.push(Row { title: row.title.clone() })
+            stage.links.push(SkillInfo { extra: true, lines: [LinkLine { source: source.clone(), text: detail }] })
+        }
+    }
+    for i in 0..count {
+        if seen.contains(i) { continue }
+        let text = if (targets.get(skill_key(stage.rows[i])) ?? count) == count { "Multiple build groups" }
+            else if scan { "Not seen" } else { "Absent from export" }
+        stage.links[i].lines.push(LinkLine { source: source.clone(), text })
+    }
+    if !unknown.is_empty() {
+        stage.rows.push(Row { title: "Link unknown" })
+        stage.links.push(SkillInfo { extra: true, lines: [LinkLine { source, text: std.text.join(unknown, " · ") }] })
+    }
+}
+
+// Preserve all guide indices. Read-only observations follow the checklist.
+priv fn skill_comparison(mut stage: Stage, saved: Saved) {
+    let count = stage.rows.len()
+    for row in stage.rows {
+        let plan = if row.detail.is_empty() { "No supports listed" } else { row.detail.clone() }
+        stage.links.push(SkillInfo { lines: [LinkLine { source: "BUILD", text: plan, style: "planned" }] })
+    }
+    if saved.scans.lookup(saved.character) is .Some(rows) { compare_source(mut stage, count, rows, true) }
+    if saved.loadouts.lookup(saved.character) is .Some(snapshot) { compare_source(mut stage, count, snapshot.rows, false) }
+}
+
+test "a scan compares only visible links on their own skill, including native tier names" {
+    let saved = Saved { character: "Hero" }
+    saved.scans.insert("Hero", [Row { title: "Arc", detail: "Skill", supports: ["Chain", "Rage"] },
+        Row { title: "Blind", detail: "Support gem" }])
+    let stage = Stage { title: "A", rows: [Row { title: "Main", skill: "Arc", supports: ["Chain Two"] }, Row { title: "Spark" }] }
+    skill_comparison(mut stage, saved)
+    assert stage.links[0].lines[1].text == "✓ Chain   + Rage"
+    assert stage.links[1].lines[1].text == "Not seen"
+    assert stage.rows[2].title == "Link unknown" && stage.links[2].extra
+    assert link_key("Chain II", false) == link_key("Chain Two", false)
+    assert link_key("Chain III", false) != link_key("Chain Two", false)
+}

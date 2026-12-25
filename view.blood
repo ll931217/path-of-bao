@@ -235,11 +235,17 @@ priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checke
         }
     }
     if s.record.section == EQUIPPED { Gtk.hide(p.progress) } else { Gtk.show(p.progress) }
-    Gtk.text(p.section, ctext(std.text.ascii_upper_str(s.record.section)))
+    Gtk.text(p.section, ctext(if s.record.section == EQUIPPED { "SKILLS" } else { std.text.ascii_upper_str(s.record.section) }))
     Gtk.text(p.counter, ctext(counter))
     Gtk.text(p.stage, ctext("${stage.title}  /  ${hud_identity(s)}"))
     Gtk.text(p.title, ctext("$mark${row.title}"))
-    Gtk.text(p.detail, ctext(if s.record.section == "Passives" { passive_hint(s, row, path) } else { row.detail.clone() }))
+    let detail = if s.record.section == "Passives" { passive_hint(s, row, path) } else { row.detail.clone() }
+    if !stage.links.is_empty() {
+        let lines: Vec<str> = []
+        for link in stage.links[s.row].lines { lines.push("${link.source}   ${link.text}") }
+        detail = std.text.join(lines, "\n")
+    }
+    Gtk.text(p.detail, ctext(detail))
     Gtk.show(p.detail)
     let minimum: i32 = 0
     let natural: i32 = 0
