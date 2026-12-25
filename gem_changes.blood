@@ -45,10 +45,12 @@ priv fn scan_changes(saved: Saved, rows: Vec<Row>) -> str {
     for row in old {
         if row.detail == "Skill" { before.push(row.title.clone()) }
         if row.detail == "Support gem" { prior_supports.push(row.title.clone()) }
+        for name in row.supports { prior_supports.push("$name → ${row.title}") }
     }
     for row in rows {
         if row.detail == "Skill" { after.push(row.title.clone()) }
         if row.detail == "Support gem" { supports.push(row.title.clone()) }
+        for name in row.supports { supports.push("$name → ${row.title}") }
     }
     let skills = if before.is_empty() || after.is_empty() { "" } else { gem_changes(before, after, true) }
     let shown = extra_gems(supports, prior_supports)
@@ -100,4 +102,23 @@ test "scans compare visible skills without treating lost tooltips as gem removal
     assert scan_changes(s, [arc.clone()]).is_empty()
     assert scan_changes(s, [tooltip.clone()]).is_empty()
     assert scan_changes(s, [Row { title: "Spark", detail: "Skill" }]) == "Newly visible · Spark   /   Out of view · Arc"
+}
+
+test "support moves update the correct character and report only the new visible link" {
+    let saved = Saved { character: "Hero" }
+    let arc = Row { title: "Arc", detail: "Skill", supports: ["Chain"] }
+    let spark = Row { title: "Spark", detail: "Skill" }
+    saved.scans.insert("Hero", [arc.clone(), spark.clone()])
+    let next: Vec<Row> = [Row { title: "Arc", detail: "Skill" }, Row { title: "Spark", detail: "Skill", supports: ["Chain"] }]
+    assert changed_panel(saved, next)
+    assert scan_changes(saved, next) == "Support visible · Chain → Spark"
+    assert scan_changes(saved, [spark.clone()]) == "Out of view · Arc"
+    saved.scans.insert("Hero", [arc.clone(), arc.clone(), spark.clone()])
+    assert changed_panel(saved, [arc.clone(), spark.clone(), spark.clone()])
+    let old = std.json.decode<Row>(r#"{"title":"Arc","detail":"Skill","node":""}"#)?
+    assert old.supports.is_empty()
+    let s = Session { saved: std.json.decode<Saved>(std.json.encode(saved))? }
+    add_loadout(mut s)
+    assert s.guide.sections[0].stages[0].rows[0].detail == "Chain"
+    assert s.saved.scans.get("Hero")?[0].detail == "Skill"
 }

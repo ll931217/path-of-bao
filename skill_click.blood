@@ -52,9 +52,14 @@ priv fn poll_skill_click(mut watch: SkillWatch, window: u64, now: i64) -> bool n
 priv fn changed_panel(saved: Saved, rows: Vec<Row>) -> bool {
     let .Some(old) = saved.scans.lookup(saved.character) else { return true }
     if old.len() != rows.len() { return true }
+    let matched = Set.new<u64>()
     for row in rows {
-        let seen = for previous in old {
-            if previous.title == row.title && previous.detail == row.detail { break true }
+        let seen = for i in 0..old.len() {
+            if matched.contains(i) { continue }
+            if old[i].title == row.title && old[i].detail == row.detail && old[i].supports == row.supports {
+                let _ = matched.insert(i)
+                break true
+            }
         } else { false }
         if !seen { return true }
     }

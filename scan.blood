@@ -28,6 +28,7 @@ priv fn apply_reading(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     if result.rows.is_empty() { return }
     let who = s.saved.character.clone()
     let count = result.rows.len()
+    for row in result.rows { count += row.supports.len() }
     let changes = scan_changes(s.saved, result.rows)
     s.saved.scans.insert(who.clone(), move result.rows)
     let digest = s.digest.clone()
@@ -38,7 +39,7 @@ priv fn apply_reading(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     rebuild(mut ui, s)
     update_view(mut ui, s)
     if changes.is_empty() {
-        message(ui, ctext("$who · $count visible names in Last scan. Supports scan by icon. For a miss, hover and press Ctrl+Alt+G."), false)
+        message(ui, ctext("$who · $count visible names in Last scan. Linked supports appear under each skill."), false)
     } else { report_gems(ui, who, changes) }
     save_progress(ui, mut s)
 }

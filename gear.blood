@@ -18,7 +18,15 @@ priv fn add_loadout(mut s: Session) {
         stages.push(Stage { title: gems.label.clone(), rows: move rows })
     }
     if s.saved.scans.lookup(s.saved.character) is .Some(scan) && !scan.is_empty() {
-        stages.push(Stage { title: "Last scan", rows: scan.clone() })
+        let rows = scan.clone()
+        for i in 0..rows.len() {
+            if !rows[i].supports.is_empty() {
+                rows[i].detail = std.text.join(rows[i].supports, " · ")
+            } else if rows[i].detail == "Support gem" {
+                rows[i].detail = "Support gem · Link unknown"
+            }
+        }
+        stages.push(Stage { title: "Last scan", rows: move rows })
     }
     if stages.is_empty() { return }
     if s.guide.sections.is_empty() { s.guide.title = s.saved.character.clone() }
