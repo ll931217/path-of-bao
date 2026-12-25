@@ -38,7 +38,7 @@ A fresh level-up or death notice for a saved character switches to their build. 
 
 ## Following a passive tree
 
-Skills, Gear and Passives share one page. Click a section heading or a row to focus it in the compact HUD. Each section has its own stage selector when multiple stages exist. Drag the dividers between columns and rows to resize the panes, including Notes and Equipped. Divider positions survive stage and build changes until you quit.
+Skills, Gear and Passives share one page. Click a section heading or a row to focus it in the compact HUD. Each section has its own stage selector when multiple stages exist. Drag the dividers between columns and rows to resize the panes, including Notes. Divider positions survive stage and build changes until you quit.
 
 - A red ring marks the next reachable point. Red nodes are already taken and white nodes are planned. Scroll over the map to zoom around the pointer or use **−** and **+**. Drag the background to pan. **Center** returns to your selection and **Overview** fits the route on screen. Click a planned node to inspect it, **Next** to return to the recommendation, or **Ascendancy** to inspect a separate ascendancy point.
 - Spend the point in game and leave the tree open. The overlay updates when the client confirms the allocation. For manual tracking, click **Mark taken** or press **Ctrl+Alt+Enter** with Passives focused in the HUD. To correct a manual check, select the node and choose **Undo**, or toggle it in **List**.
@@ -78,11 +78,19 @@ The PoE2 logs tested here recorded passive changes but provided no reliable gem 
 ### Scan the focused game
 
 1. Save the exact name of each character in the manager. Press **C** in game to open **Character**. A unique match selects that profile and its last build. After a detected login, confirm or scan your character before scanning skills. A matching level-up or death also resolves the login automatically.
-2. Press **G** to open **Skills**. Once Path of Bao reads a skill name, it checks the visible support sockets in the same image. **No hover is needed** for recognizable icons. Leave the panel open. Left-click, right-click or drag gems into or out of the left Skills panel. Path of Bao waits 350 ms after release, then reads skill names, socket icons and any visible support tooltip. Rapid clicks can share one scan. Check **Equipped → Last scan** for the selected character.
+2. Press **G** to open **Skills**. Once Path of Bao reads a skill name, it checks the visible support sockets in the same image. **No hover is needed** for recognizable icons. Leave the panel open. Left-click, right-click or drag gems into or out of the left Skills panel. Path of Bao waits 350 ms after release, then reads skill names, socket icons and any visible support tooltip. Rapid clicks can share one scan. Check the **SCAN** line under each skill in the top **Skills** pane.
 3. Press **Ctrl+Alt+G** with Skills still open to start scanning again after switching windows, opening chat, pressing Escape or Space, changing panels, or a missed read. You can also use it after scrolling. If a support is missing, hover it and use this shortcut to read the tooltip. Empty scans preserve the previous result.
 4. Check the result against the panel. The scanner expects English text, Latin character names of at least three letters or digits, and the default left-side keyboard and mouse layout. UI scaling, letterboxing, scrolling and obscured text can cause misses. Icon matching needs a game window at least 600 pixels tall. Use a linked export to confirm the full setup, including tiers, levels and off-screen skills.
 
-In **Equipped → Last scan**, supports appear beneath the skill they modify, in socket order. The same support can appear under multiple skills. The scanner pairs each recognized socket with the single skill heading directly above it in the same image. **Link unknown** means the scanner saw a support without a clear match, for example from a tooltip alone or a cropped row. Show the skill name and sockets together and press **Ctrl+Alt+G** to try again. Older scans have no link data until you rescan.
+### Compare skill links
+
+The top **Skills** pane and HUD group links under the active skill. **BUILD** shows the selected guide stage. **SCAN** shows the latest visible sockets. **EXPORT** comes from the linked character file. Hover the export line for level and quality details when available.
+
+- **✓** marks a support that matches this skill’s build plan. Scans compare names without tiers.
+- **+** marks an additional support for that skill. **Not seen** means the latest scan didn’t show the skill.
+- The switches and progress counter track manual checks. Extra skills and supports with unknown links appear at the end of the list as read-only rows. If the guide has no planned skills, the Skills pane shows the available snapshots directly.
+
+Scanned supports appear in socket order. The same support can appear under multiple skills. The scanner pairs each recognized socket with the single skill heading directly above it in the same image. **Link unknown** means the scanner saw a support without a clear match to a skill, for example from a tooltip alone or a cropped row. Show the skill name and sockets together and press **Ctrl+Alt+G** to try again. Older scans have no link data until you rescan.
 
 The built-in index contains 392 visual fingerprints derived from [PoE2DB support icons](https://poe2db.tw/us/Support_Gems) and matched to the pinned PoB gem names. The scanner skips 33 patterns shared by different names, close matches and unknown artwork. It can miss or misidentify icons after game updates. It runs offline and uses the existing Skills capture.
 
@@ -92,7 +100,7 @@ Both scan modes work with the HUD hidden. The scanner checks the standard unmodi
 
 ### Link a character export
 
-**Link gems** watches one file at a time and stores a separate read-only **Equipped** snapshot for each character.
+**Link gems** watches one file at a time and stores a read-only snapshot for each character in **Skills**.
 
 - **Path of Building 2** — Import your actual character into PoB, save the XML or put its exported code in a text file, select the matching character in Path of Bao and click **Link gems**. Choose that file. The active skill set stays bound to this character. Refresh the character in PoB and save to the same path to update. A planned guide can look identical to a character export, so only link a build that reflects what you have equipped.
 - **Character JSON** — If you already have a local [Get Character response](https://www.pathofexile.com/developer/docs/reference#characters) for PoE2, choose its JSON file. The initial link opens the named character. On subsequent file changes, Path of Bao switches profiles automatically when `character.current` is true. The file must include `character.skills`, with supports inside each skill’s `socketedItems`. An external source must keep this file up to date. Path of Bao does not fetch it.
@@ -107,7 +115,7 @@ Switch to the game and press **Ctrl+Alt+B**. The overlay appears on the visible 
 | --- | --- |
 | B | Show or hide the overlay |
 | G | Scan Character, Skills or the passive tree once in the focused game |
-| Left / Right | Cycle guide sections and equipped snapshots |
+| Left / Right | Cycle guide sections |
 | Page Up / Page Down | Change the selected section's stage |
 | Up / Down | Move between entries |
 | Enter | Check or uncheck a guide entry |

@@ -29,7 +29,9 @@ priv fn help_menu() -> u64 needs { Gtk, std.mem.Arena } {
         "Check stage and game folder. Show the tree start and press Ctrl+Alt+G, or fix checks in List.")
     Gtk.add(body, Gtk.separator(0))
     help_topic(body, "PANEL SCANS",
-        "C · Character     G · Skills     P · Passives\nG scans visible skills and sockets. Equipped shows supports under each skill. Click or drag gems in Skills to rescan.")
+        "C · Character     G · Skills     P · Passives\nG scans visible skills and sockets. Click or drag gems in Skills to rescan.")
+    help_topic(body, "SKILL LINKS",
+        "Compare BUILD with SCAN or EXPORT under each skill. ✓ matches a planned support. + is an extra support. Switches track your manual checklist.")
     help_topic(body, "GEM CHANGES",
         "Link unknown? Show the skill name and sockets together, then press Ctrl+Alt+G. Use this shortcut after switching windows too. Hovering can identify a missing gem. Refresh a linked export to confirm swaps.")
     help_topic(body, "MANUAL CONTROLS",
