@@ -3,7 +3,10 @@ namespace bao
 @derive(std.Json)
 pub struct Row { pub title: str, pub detail: str = "", pub node: str = "", pub skill: str = "", pub supports: Vec<str> = [] }
 // Display-only comparisons live on the current guide, never in a saved scan.
-pub struct LinkLine { pub source: str, pub text: str, pub style: str = "muted" }
+pub struct LinkLine {
+    pub source: str, pub text: str, pub style: str = "muted",
+    pub markup: str = "", pub note: str = "",
+}
 pub struct SkillInfo { pub lines: Vec<LinkLine> = [], pub extra: bool = false }
 pub struct Stage { pub title: str, pub rows: Vec<Row> = [], pub links: Vec<SkillInfo> = [] }
 pub struct Section { pub title: str, pub stages: Vec<Stage> = [] }

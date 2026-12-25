@@ -29,9 +29,8 @@ window, button, label, entry, menuitem, treeview {
   font: bold 12px "OpenMono", "JetBrains Mono", monospace;
   color: #aaa; letter-spacing: 0.6px; padding-top: 2px;
 }
-.bao .planned, .bao .linked, .bao .different { font-size: 14px; }
-.bao .linked { color: #ff5b70; }
-.bao .different { color: #f6bd6b; }
+.bao .planned { font-size: 14px; }
+.bao list row.skill-row { padding-top: 6px; padding-bottom: 6px; }
 .bao .row-title { font: bold 16px "OpenMono", "JetBrains Mono", monospace; }
 .bao .index {
   font: bold 14px "OpenMono", "JetBrains Mono", monospace; color: #969696; padding: 1px 5px; min-width: 19px;

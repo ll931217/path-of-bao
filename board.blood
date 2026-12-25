@@ -58,7 +58,7 @@ priv fn pane(box: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.me
         let index = styled(Gtk.label(ctext(if number < 10 { "0$number" } else { "$number" })), c"index")
         Gtk.valign(index, 1)
         Gtk.add(line, index)
-        let content = Gtk.box_new(1, 4)
+        let content = Gtk.box_new(1, if section.title == "Skills" { 2 } else { 4 })
         Gtk.pack(line, content, 1, 1, 0)
         let title = label(content, row.title, "row-title", true)
         let links = section.stages[stage].links
@@ -73,11 +73,14 @@ priv fn pane(box: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.me
                 Gtk.add(pair, tag)
                 let text = Gtk.box_new(1, 0)
                 Gtk.pack(pair, text, 1, 1, 0)
-                let _ = label(text, link.text, link.style, true)
-                Gtk.tooltip(pair, c"✓ Matches the build    + Additional support    Scan shows visible sockets only")
+                let value = label(text, link.text, link.style, true)
+                if !link.markup.is_empty() { Gtk.markup(value, ctext(link.markup)) }
+                let hint = "✓ Matches the build    + Additional support    Scan shows visible sockets only"
+                Gtk.tooltip(pair, ctext(combine(link.note, "\n", hint)))
             }
         } else if !row.detail.is_empty() { let _ = label(content, row.detail, "muted", true) }
         Gtk.add(list, line)
+        if !links.is_empty() { Gtk.add_class(Gtk.style(Gtk.row(list, i.to_i32())), c"skill-row") }
         if section.title == EQUIPPED || (!links.is_empty() && links[i].extra) { continue }
         let check = Gtk.switch_new()
         Gtk.valign(check, 3)

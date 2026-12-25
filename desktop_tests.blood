@@ -194,8 +194,20 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             assert s.record.checked.is_empty()
 
             // Exercise section changes while the previous snapshot is still outstanding.
-            let gear = r#"{"name":"Tab test","skills":[{"id":"Arc"}],"inventory_slots":[{"inventory_id":"Helm"}]}"#
+            let gear = r#"{"name":"Tab test","skills":[{"id":"Arc","support_skills":["SupportGemChain"]}],"inventory_slots":[{"inventory_id":"Helm"}]}"#
             assert import_guide(mut ui, mut s, gear, names)
+            save_progress(ui, mut s)
+            assert ui.panes.len() == 2 && ui.panes[0].checks.len() == 1
+            navigate(mut s, "Return")
+            let fresh = Reading { rows: [Row { title: "Arc", detail: "Skill", supports: ["Chain", "Rage"] }] }
+            apply_reading(mut ui, mut s, mut keys, names, move fresh)
+            assert s.record.section == "Skills" && done(s, 0) && ui.panes.len() == 2
+            assert s.guide.sections[0].stages[0].links[0].lines[1].text == "✓ Chain   + Rage"
+            assert ui.panes[0].marked.len() == 1 && ui.panes[0].marked[0]
+            navigate(mut s, "Down")
+            navigate(mut s, "Return")
+            assert s.record.checked.len() == 1
+            update_view(mut ui, s)
             save_progress(ui, mut s)
             let in_flight = take_progress(mut s)
             let previous = read_state()
