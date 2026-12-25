@@ -38,7 +38,7 @@ priv fn apply_reading(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     rebuild(mut ui, s)
     update_view(mut ui, s)
     if changes.is_empty() {
-        message(ui, ctext("$who · $count visible names in Last scan. Hover a support gem and press Ctrl+Alt+G."), false)
+        message(ui, ctext("$who · $count visible names in Last scan. Supports scan by icon. For a miss, hover and press Ctrl+Alt+G."), false)
     } else { report_gems(ui, who, changes) }
     save_progress(ui, mut s)
 }
@@ -104,10 +104,7 @@ priv fn scan_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map
     }
     let result = read_panel(frame, s.saved, target)
     if (target == .Skills || manual || click) && !ui.picker.needs_identity && !s.saved.character.is_empty() {
-        let visible_skill = for row in result.rows {
-            if row.detail == "Skill" { break true }
-        } else { false }
-        if visible_skill {
+        if visible_skill(result.rows) {
             keys.panels.game = true
             keys.panels.window = expected
             keys.panels.skills = SkillWatch {

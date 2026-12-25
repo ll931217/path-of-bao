@@ -47,11 +47,11 @@ priv fn poll_skill_click(mut watch: SkillWatch, window: u64, now: i64) -> bool n
     skill_click(mut watch, x, y, mask, now)
 }
 
-// A dismissed tooltip is not a removal. Do not rebuild a guide or write
-// progress again just because the player clicked on an unchanged socket.
+// Last scan reflects the visible names even when a socket becomes unreadable.
+// Only scan_changes decides which differences warrant a notification.
 priv fn changed_panel(saved: Saved, rows: Vec<Row>) -> bool {
     let .Some(old) = saved.scans.lookup(saved.character) else { return true }
-    if !scan_changes(saved, rows).is_empty() { return true }
+    if old.len() != rows.len() { return true }
     for row in rows {
         let seen = for previous in old {
             if previous.title == row.title && previous.detail == row.detail { break true }

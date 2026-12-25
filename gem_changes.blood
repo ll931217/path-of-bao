@@ -94,8 +94,9 @@ test "scans compare visible skills without treating lost tooltips as gem removal
     let chain = Row { title: "Chain", detail: "Support gem" }
     assert scan_changes(s, [arc.clone(), chain.clone()]) == "Support visible · Chain"
     assert changed_panel(s, [arc.clone(), chain.clone()])
-    assert !changed_panel(s, [arc.clone()])
+    assert changed_panel(s, [arc.clone()])
     assert !changed_panel(s, [arc.clone(), tooltip.clone()])
+    assert !changed_panel(s, [tooltip.clone(), arc.clone()])
     assert scan_changes(s, [arc.clone()]).is_empty()
     assert scan_changes(s, [tooltip.clone()]).is_empty()
     assert scan_changes(s, [Row { title: "Spark", detail: "Skill" }]) == "Newly visible · Spark   /   Out of view · Arc"

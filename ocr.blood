@@ -90,6 +90,40 @@ priv fn recognize_region(api: u64, frame: u64, area: Region, mode: i32)
     text.to_str() ?? ""
 }
 
+// Reuse the captured frame. Only the socket panel is resampled, and no
+// pixel data leaves the scan. Strip any alpha and scanline padding.
+priv fn support_pixels(frame: u64) -> Vec<u8> needs { Ocr, X11, std.Unsafe } {
+    let height = Ocr.h(frame)
+    let w = (height * 640 + 600) / 1200
+    let h = (height * 1000 + 600) / 1200
+    if height < 600 || w > Ocr.w(frame) { return [] }
+    let crop = Ocr.crop(frame, 0, 0, w, h)
+    if crop == 0 { return [] }
+    defer { X11.unref(crop) }
+    let scaled = Ocr.scale(crop, 640, 1000, 2)
+    if scaled == 0 { return [] }
+    defer { X11.unref(scaled) }
+    let step = Ocr.channels(scaled).to_u64()
+    let stride = Ocr.stride(scaled).to_u64()
+    let data = std.ffi.Ptr.from_raw<u8>(Ocr.pixels(scaled))
+    if data.is_null() || step < 3 || stride < step * 640 { return [] }
+    let pixels = Vec.with_capacity<u8>(640 * 1000 * 3)
+    for y in 0..1000 {
+        for x in 0..640 {
+            let at = y * stride + x * step
+            pixels.push(data.read_at(at))
+            pixels.push(data.read_at(at + 1))
+            pixels.push(data.read_at(at + 2))
+        }
+    }
+    pixels
+}
+
+priv fn visible_skill(rows: Vec<Row>) -> bool {
+    for row in rows { if row.detail == "Skill" { return true } }
+    false
+}
+
 priv struct Reading { name: str = "", rows: Vec<Row> = [], error: str = "" }
 
 priv fn read_panel(frame: u64, saved: Saved, target: ScanTarget) -> Reading needs { X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env } {
@@ -111,5 +145,6 @@ priv fn read_panel(frame: u64, saved: Saved, target: ScanTarget) -> Reading need
     } else { "" }
     let rows = scan_rows(catalog, skills, tooltip)
     if rows.is_empty() { return Reading { error: "No match. Show the tree start, Character or Skills." } }
+    if visible_skill(rows) { support_icons(support_pixels(frame), support_prints(), mut rows) }
     Reading { rows: move rows }
 }
