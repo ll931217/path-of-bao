@@ -6,6 +6,7 @@ test "PoE2 character skill groups keep socketed gems separate from gear, plans a
     assert snap.current && snap.name == "Storm" && snap.level == 43
     assert snap.gems.rows.len() == 2
     assert snap.gems.rows[0].title == "Ice Strike 12"
+    assert snap.gems.rows[0].skill == "Ice Strike" && snap.gems.rows[0].supports[0] == "Rage"
     assert snap.gems.rows[0].detail == "Rage · Cold Infusion"
     assert snap.gems.rows[1].detail.is_empty()
     assert parse_snapshot(json.replace("skills", "absent"), "Storm").is_none()
@@ -55,10 +56,37 @@ test "equipped skills are read only, survive reload, and never become a planned 
         assert s.record.checked.is_empty()
         let guide = Guide { title: "Guide", sections: [Section { title: "Skills", stages: [Stage { title: "A", rows: [Row { title: "Arc" }] }] }] }
         activate(mut s, move guide, "abc")
-        assert s.guide.sections.len() == 2
+        assert s.guide.sections.len() == 1
+        assert s.guide.sections[0].stages[0].links[1].extra
+        navigate(mut s, "Down")
+        navigate(mut s, "Return")
+        assert s.record.checked.is_empty()
         assert s.guide.sections[0].stages[0].rows[0].title == "Arc"
         let saved = std.json.decode<Saved>(std.json.encode(s.saved))?
         assert saved.loadouts.get(name)?.rows[0].title == "Ice Strike"
         assert saved.profiles.get(name)?.selected == source_digest("abc")
     }
+}
+
+test "legacy snapshot selection returns to Skills and keeps the planned stage and checks" {
+    let saved = Saved { character: "Hero" }
+    let rec = Record { section: EQUIPPED, checked: ["Skills/1/0"] }
+    rec.positions.insert("Skills", 1)
+    saved.guides.insert(progress_key("Hero", source_digest("two")), rec)
+    saved.scans.insert("Hero", [Row { title: "Arc", detail: "Skill", supports: ["Rage"] }])
+    let s = Session { saved: move saved }
+    let guide = Guide { title: "Guide", sections: [
+        Section { title: "Skills", stages: [
+            Stage { title: "A", rows: [Row { title: "Spark" }] },
+            Stage { title: "B", rows: [Row { title: "Arc", supports: ["Rage"] }] }
+        ] },
+        Section { title: "Notes", stages: [Stage { title: "Info", rows: [Row { title: "Note" }] }] }
+    ] }
+    activate(mut s, move guide, "two")
+    assert s.record.section == "Skills" && s.stage == 1 && done(s, 0)
+    select_section(mut s, 1)
+    focus_skills(mut s, true)
+    assert s.stage == 1 && s.guide.sections[0].stages[1].links[0].lines[1].text == "✓ Rage"
+    focus_skills(mut s, false)
+    assert s.record.section == "Skills" && s.stage == 1 && done(s, 0)
 }

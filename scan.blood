@@ -33,13 +33,11 @@ priv fn apply_reading(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     s.saved.scans.insert(who.clone(), move result.rows)
     let digest = s.digest.clone()
     if !display_selection(mut ui, mut s, mut keys, who, digest, names) { return }
-    select_section(mut s, s.guide.sections.len() - 1)
-    select_stage(mut s, s.guide.sections[s.section].stages.len() - 1)
-    s.row = 0
+    focus_skills(mut s, true)
     rebuild(mut ui, s)
     update_view(mut ui, s)
     if changes.is_empty() {
-        message(ui, ctext("$who · $count visible names in Last scan. Linked supports appear under each skill."), false)
+        message(ui, ctext("$who · $count names scanned. Check Skills for visible links."), false)
     } else { report_gems(ui, who, changes) }
     save_progress(ui, mut s)
 }

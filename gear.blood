@@ -10,7 +10,27 @@ pub struct GearLink {
     pub inode: u64 = 0,
 }
 
+priv fn focus_skills(mut s: Session, scan: bool) {
+    for i in 0..s.guide.sections.len() {
+        let title = s.guide.sections[i].title
+        if title != "Skills" && title != EQUIPPED { continue }
+        if s.section != i { select_section(mut s, i) }
+        if title == EQUIPPED {
+            select_stage(mut s, if scan { s.guide.sections[i].stages.len() - 1 } else { 0 })
+        }
+        return
+    }
+}
+
 priv fn add_loadout(mut s: Session) {
+    for i in 0..s.guide.sections.len() {
+        if s.guide.sections[i].title != "Skills" { continue }
+        for j in 0..s.guide.sections[i].stages.len() {
+            skill_comparison(mut s.guide.sections[i].stages[j], s.saved)
+        }
+        return
+    }
+    // A character without planned skills still needs a read-only Skills pane.
     let stages: Vec<Stage> = []
     if s.saved.loadouts.lookup(s.saved.character) is .Some(gems) {
         let rows = gems.rows.clone()

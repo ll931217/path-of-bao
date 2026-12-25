@@ -25,6 +25,13 @@ window, button, label, entry, menuitem, treeview {
 .bao .counter { color: @ink; letter-spacing: 0.6px; }
 .bao .muted, .hud .muted, .bao .status, .bao .game { color: @muted; font-size: 14px; }
 .bao .error { color: #ff667c; }
+.bao .link-source {
+  font: bold 12px "OpenMono", "JetBrains Mono", monospace;
+  color: #aaa; letter-spacing: 0.6px; padding-top: 2px;
+}
+.bao .planned, .bao .linked, .bao .different { font-size: 14px; }
+.bao .linked { color: #ff5b70; }
+.bao .different { color: #f6bd6b; }
 .bao .row-title { font: bold 16px "OpenMono", "JetBrains Mono", monospace; }
 .bao .index {
   font: bold 14px "OpenMono", "JetBrains Mono", monospace; color: #969696; padding: 1px 5px; min-width: 19px;

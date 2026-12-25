@@ -69,11 +69,10 @@ priv fn receive_snapshot(mut ui: Manager, mut s: Session, mut keys: Hotkeys, nam
     if follow { ui.picker.needs_identity = false }
     if !ui.picker.needs_identity && !changes.is_empty() { report_gems(ui, name, changes) }
     if manual {
-        select_section(mut s, s.guide.sections.len() - 1)
-        select_stage(mut s, 0)
+        focus_skills(mut s, false)
         rebuild(mut ui, s)
         update_view(mut ui, s)
-        message(ui, c"Linked export. Equipped shows a snapshot and updates when the file changes.", false)
+        message(ui, c"Linked export. Skills updates when the file changes.", false)
         save_progress(ui, mut s)
     }
 }
