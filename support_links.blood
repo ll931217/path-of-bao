@@ -1,0 +1,71 @@
+namespace bao
+
+priv struct SkillHeading { title: str, y: i32 }
+
+priv fn add_heading(mut headings: Vec<SkillHeading>, catalog: Map<str, Row>, text: str, y: i32) {
+    if y < 0 || text.is_empty() || headings.len() >= 24 { return }
+    let rows = scan_rows(catalog, text, "")
+    if rows.len() == 1 { headings.push(SkillHeading { title: rows[0].title.clone(), y }) }
+}
+
+// Tesseract level 4 records start lines and level 5 records contain words.
+// Sparse text restarts line numbers in each block. Each line owns its box,
+// even when a preceding skill is off screen or absent from the catalog.
+priv fn skill_lines(catalog: Map<str, Row>, tsv: str) -> Vec<SkillHeading> {
+    let headings: Vec<SkillHeading> = []
+    let text = ""
+    let y: i32 = -1
+    for line in tsv.lines() {
+        let fields = line.split("\t")
+        if fields.len() < 10 { continue }
+        if fields[0] == "4" {
+            add_heading(mut headings, catalog, text, y)
+            text = ""
+            y = -1
+            let top = std.num.parse_u64(fields[7]) ?? continue
+            let height = std.num.parse_u64(fields[9]) ?? continue
+            if top < OCR_BORDER.to_u64() || top > SKILL_REGION.h.to_u64() || height == 0 || height > 80 { continue }
+            // Remove the OCR padding, undo the crop, then convert from the
+            // 2000px text scale to the 1200px socket scale.
+            y = (SKILL_REGION.y + top.to_i32() - OCR_BORDER + height.to_i32() / 2) * 3 / 5
+        } else if fields[0] == "5" && fields.len() == 12 && y >= 0 && text.len() <= 80 {
+            if !text.is_empty() { text.push(" ") }
+            text.push(fields[11])
+        }
+    }
+    add_heading(mut headings, catalog, text, y)
+    headings
+}
+
+// In the full-size keyboard layout a socket sits about 67px below the
+// middle of its title. Refuse a tie or a gap instead of borrowing a neighbour.
+priv fn socket_owner(skills: Vec<SkillHeading>, y: i32) -> Option<u64> {
+    let owner: Option<u64> = .None
+    for i in 0..skills.len() {
+        let gap = y - skills[i].y
+        if gap < 51 || gap > 83 { continue }
+        if owner.is_some() { return .None }
+        owner = .Some(i)
+    }
+    owner
+}
+
+priv fn scan_panel_rows(skills: Vec<SkillHeading>, icons: Vec<SocketGem>, tooltips: Vec<Row>) -> Vec<Row> {
+    let rows: Vec<Row> = []
+    for skill in skills { rows.push(Row { title: skill.title.clone(), detail: "Skill" }) }
+    let seen = Set.new<str>()
+    for icon in icons {
+        let _ = seen.insert(icon.title.clone())
+        if socket_owner(skills, icon.y) is .Some(i) {
+            rows[i].supports.push(icon.title.clone())
+        } else {
+            rows.push(Row { title: icon.title.clone(), detail: "Support gem" })
+        }
+    }
+    // A tooltip can repeat a visible socket. Its screen position alone
+    // cannot identify which skill owns it.
+    for row in tooltips {
+        if !seen.contains(row.title) { rows.push(row.clone()) }
+    }
+    rows
+}

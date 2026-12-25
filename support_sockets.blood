@@ -47,12 +47,13 @@ priv fn socket_rows(rgb: [u8]) -> Vec<Socket> {
     sockets
 }
 
-priv fn support_icons(rgb: [u8], book: Vec<SupportPrint>, mut rows: Vec<Row>) {
-    let sockets = socket_rows(rgb)
-    if sockets.is_empty() { return }
-    let seen = Set.new<str>()
-    for row in rows { let _ = seen.insert(row.title.clone()) }
-    for socket in sockets {
+priv struct SocketGem { title: str, y: i32 }
+
+// socket_rows visits columns left to right. Preserve every occurrence until
+// we know which skill owns it, including repeated support names.
+priv fn support_icons(rgb: [u8], book: Vec<SupportPrint>) -> Vec<SocketGem> {
+    let gems: Vec<SocketGem> = []
+    for socket in socket_rows(rgb) {
         let samples: Vec<Vec<u8>> = []
         // The highlight on the glass and the gold rim are not part of the
         // reference image. Try small offsets inside the rim, on this frame only.
@@ -66,8 +67,7 @@ priv fn support_icons(rgb: [u8], book: Vec<SupportPrint>, mut rows: Vec<Row>) {
         }
         if samples.is_empty() { continue }
         let name = icon_match(book, samples)
-        if !name.is_empty() && seen.insert(name.clone()) {
-            rows.push(Row { title: move name, detail: "Support gem" })
-        }
+        if !name.is_empty() { gems.push(SocketGem { title: move name, y: socket.y }) }
     }
+    gems
 }

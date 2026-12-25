@@ -15,7 +15,7 @@ test "every support fingerprint has a clear identity or vetoes an ambiguous matc
     assert icon_match([book[0].clone(), other.clone()], [book[0].code.clone()]).is_empty()
 }
 
-test "socket detection ignores empty rims, active icons and duplicate supports" {
+test "socket detection skips empty rims and active icons but retains duplicate supports" {
     let rgb = Vec.with_capacity<u8>(1920000)
     for _ in 0..1920000 { rgb.push(0) }
     assert socket_rows(rgb).is_empty()
@@ -40,11 +40,35 @@ test "socket detection ignores empty rims, active icons and duplicate supports" 
     }
     let sockets = socket_rows(rgb)
     assert sockets.len() == 3
-    let rows: Vec<Row> = [Row { title: "Arc", detail: "Skill" }]
     let book: Vec<SupportPrint> = [SupportPrint { name: "Synthetic", code: support_code(rgb, 640, 239, 252, 16) }]
     assert support_code(rgb, 640, 327, 252, 16).is_empty()
-    support_icons(rgb, book, mut rows)
-    assert rows.len() == 2 && rows[1].title == "Synthetic" && rows[1].detail == "Support gem"
-    support_icons(rgb, book, mut rows)
-    assert rows.len() == 2
+    let icons = support_icons(rgb, book)
+    assert icons.len() == 2
+    let rows = scan_panel_rows([SkillHeading { title: "Arc", y: 185 }, SkillHeading { title: "Spark", y: 354 }], icons, [])
+    assert rows.len() == 2 && rows[0].supports[0] == "Synthetic" && rows[1].supports[0] == "Synthetic"
+}
+
+test "OCR coordinates join sockets to the right row across repeated titles and a missing skill" {
+    let catalog = Map.new<str, Row>()
+    catalog.insert("lightningrod", Row { title: "Lightning Rod", detail: "Skill" })
+    let tsv = ""
+    for (block, top, word) in [(1u64, 202u64, "Lightning"), (2, 479, "Unknown"), (3, 756, "Lightning")] {
+        tsv.push("4\t1\t$block\t1\t1\t0\t65\t$top\t180\t22\t-1\t\n")
+        tsv.push("5\t1\t$block\t1\t1\t1\t65\t$top\t120\t22\t92\t$word\n")
+        tsv.push("5\t1\t$block\t1\t1\t2\t190\t$top\t55\t22\t96\tRod\n")
+    }
+    let skills = skill_lines(catalog, tsv)
+    assert skills.len() == 2 && skills[0].y == 219 && skills[1].y == 551
+    let icons: Vec<SocketGem> = [
+        SocketGem { title: "Chain", y: 286 }, SocketGem { title: "Lifetap", y: 452 },
+        SocketGem { title: "Chain", y: 619 }, SocketGem { title: "Rage", y: 285 },
+    ]
+    let rows = scan_panel_rows(skills, icons, [Row { title: "Chain", detail: "Support gem" }, Row { title: "Blind", detail: "Support gem" }])
+    assert rows.len() == 4
+    assert std.text.join(rows[0].supports, ",") == "Chain,Rage"
+    assert std.text.join(rows[1].supports, ",") == "Chain"
+    assert rows[2].title == "Lifetap" && rows[2].detail == "Support gem"
+    assert rows[3].title == "Blind" && rows[3].detail == "Support gem"
+    assert socket_owner(skills, 160).is_none()
+    assert socket_owner([SkillHeading { title: "Arc", y: 200 }, SkillHeading { title: "Spark", y: 206 }], 270).is_none()
 }

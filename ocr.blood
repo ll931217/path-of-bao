@@ -16,6 +16,7 @@ priv extern service Ocr {
     fn mode(api: u64, mode: i32) = "TessBaseAPISetPageSegMode"
     fn image(api: u64, @ptr pixels: [u8], w: i32, h: i32, channels: i32, stride: i32) = "TessBaseAPISetImage"
     fn resolution(api: u64, dpi: i32) = "TessBaseAPISetSourceResolution"
+    fn tsv(api: u64, page: i32) -> Option<std.ffi.CStr> = "TessBaseAPIGetTsvText"
     fn text(api: u64) -> Option<std.ffi.CStr> = "TessBaseAPIGetUTF8Text"
     fn free(text: std.ffi.CStr) = "TessDeleteText"
     fn delete(api: u64) = "TessBaseAPIDelete"
@@ -48,7 +49,10 @@ priv fn capture_game(mut expected: u64) -> u64 needs { X11, Ocr } {
 
 // Default PoE2 keyboard UI positions in units of 1/2000 of viewport height.
 @derive(Copy)
-priv struct Region { x: i32, y: i32, w: i32, h: i32, threshold: u64 }
+priv struct Region { x: i32, y: i32, w: i32, h: i32, threshold: u64, positioned: bool = false }
+
+priv const OCR_BORDER: i32 = 12
+priv const SKILL_REGION: Region = Region { x: 258, y: 164, w: 380, h: 1430, threshold: 85, positioned: true }
 
 priv fn recognize_region(api: u64, frame: u64, area: Region, mode: i32)
     -> str needs { Ocr, X11, std.Unsafe } {
@@ -69,23 +73,24 @@ priv fn recognize_region(api: u64, frame: u64, area: Region, mode: i32)
     let data = std.ffi.Ptr.from_raw<u8>(Ocr.pixels(scaled))
     if data.is_null() || step < 3 || stride < step * area.w.to_u64() { return "" }
     // Threshold the gold-on-dark UI to black on white, with a clean border for Tesseract.
-    let width = area.w + 24
-    let pixels = Vec.with_capacity<u8>((width * (area.h + 24)).to_u64())
-    for _ in 0..(12 * width).to_u64() { pixels.push(255) }
+    let width = area.w + OCR_BORDER * 2
+    let pixels = Vec.with_capacity<u8>((width * (area.h + OCR_BORDER * 2)).to_u64())
+    for _ in 0..(OCR_BORDER * width).to_u64() { pixels.push(255) }
     for row in 0..area.h.to_u64() {
-        for _ in 0..12 { pixels.push(255) }
+        for _ in 0..OCR_BORDER.to_u64() { pixels.push(255) }
         for col in 0..area.w.to_u64() {
             let i = row * stride + col * step
             let light = data.read_at(i).to_u64() * 3 + data.read_at(i + 1).to_u64() * 6 + data.read_at(i + 2).to_u64()
             pixels.push(if light >= area.threshold * 10 { 0 } else { 255 })
         }
-        for _ in 0..12 { pixels.push(255) }
+        for _ in 0..OCR_BORDER.to_u64() { pixels.push(255) }
     }
-    for _ in 0..(12 * width).to_u64() { pixels.push(255) }
+    for _ in 0..(OCR_BORDER * width).to_u64() { pixels.push(255) }
     Ocr.mode(api, mode)
-    Ocr.image(api, pixels, width, area.h + 24, 1, width)
+    Ocr.image(api, pixels, width, area.h + OCR_BORDER * 2, 1, width)
     Ocr.resolution(api, 220)
-    let .Some(text) = Ocr.text(api) else { return "" }
+    let result = if area.positioned { Ocr.tsv(api, 0) } else { Ocr.text(api) }
+    let .Some(text) = result else { return "" }
     defer { Ocr.free(text) }
     text.to_str() ?? ""
 }
@@ -139,12 +144,12 @@ priv fn read_panel(frame: u64, saved: Saved, target: ScanTarget) -> Reading need
     }
     let catalog = std.json.decode<Map<str, Row>>(read_private(true, GEM_FILE)) ?? Map.new()
     if catalog.is_empty() { return Reading { error: "Run path-of-bao --fetch-gems to scan skills." } }
-    let skills = recognize_region(api, frame, Region { x: 258, y: 164, w: 380, h: 1430, threshold: 85 }, 11)
+    let skills = skill_lines(catalog, recognize_region(api, frame, SKILL_REGION, 11))
     let tooltip = if target == .Manual || target == .SkillClick {
         recognize_region(api, frame, Region { x: 650, y: 28, w: 1700, h: 1550, threshold: 134 }, 11)
     } else { "" }
-    let rows = scan_rows(catalog, skills, tooltip)
+    let icons = if skills.is_empty() { [] } else { support_icons(support_pixels(frame), support_prints()) }
+    let rows = scan_panel_rows(skills, icons, scan_rows(catalog, "", tooltip))
     if rows.is_empty() { return Reading { error: "No match. Show the tree start, Character or Skills." } }
-    if visible_skill(rows) { support_icons(support_pixels(frame), support_prints(), mut rows) }
     Reading { rows: move rows }
 }

@@ -222,11 +222,15 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         assert image != 0
         let api = Ocr.create()
         assert api != 0 && Ocr.init(api, 0, c"eng") == 0
-        let text = recognize_region(api, image, Region { x: 258, y: 164, w: 380, h: 1430, threshold: 85 }, 11)
+        let text = recognize_region(api, image, SKILL_REGION, 11)
         Ocr.delete(api)
         X11.unref(image)
         Gtk.destroy(panel)
-        assert scan_label(text).contains("lightningarrow")
+        let catalog = Map.new<str, Row>()
+        catalog.insert("lightningarrow", Row { title: "Lightning Arrow", detail: "Skill" })
+        let lines = skill_lines(catalog, text)
+        assert lines.len() == 1 && lines[0].y >= 240 && lines[0].y <= 275
+        assert socket_owner(lines, 325) is .Some(0)
         toggle_hud(mut ui, mut keys)
         assert keys.visible
         Gtk.hide(ui.window)
