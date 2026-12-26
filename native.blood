@@ -23,7 +23,7 @@ priv fn levels(c: std.json.Cursor) -> str fails { std.json.Bad, InvalidGuide } {
 
 priv fn note_of(c: std.json.Cursor) -> str fails { std.json.Bad, InvalidGuide } {
     if c.kind()? is .Str { return "" }
-    field_text(c, "additional_text")?
+    note_plain(field_text(c, "additional_text")?)
 }
 
 priv fn supports(c: std.json.Cursor, mut identities: Vec<str>) -> str fails { std.json.Bad, InvalidGuide } {

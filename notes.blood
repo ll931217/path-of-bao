@@ -12,34 +12,75 @@ priv fn note_color(channels: str) -> Option<str> {
     .Some(std.enc.hex_str(rgb))
 }
 
-// Planner descriptions wrap the whole list in <s>{...}. Only emit our own
-// spans. Unknown tags, malformed colors and ordinary prose stay literal.
-priv fn note_markup(text: str) -> str {
-    let body = if text.starts_with("<s>{") && text.ends_with("}") {
-        text[4..text.len() - 1].clone()
-    } else { text.clone() }
-    body = body.replace("\r\n", "\n").replace("\n- ", "\n• ")
-    if body.starts_with("- ") { body = "• ${body[2..body.len()]}" }
-
-    let result = ""
-    let plain: u64 = 0
-    let cursor: u64 = 0
-    while cursor < body.len() {
-        let start = body.find_from("<rgb(", cursor) ?? break
-        cursor = start + 5
-        // Bound the lookahead even on repeated incomplete tags.
-        let limit = body.floor_char_boundary(std.num.min(body.len(), cursor + 32))
-        let width = body[cursor..limit].find(")>{") ?? continue
-        let .Some(color) = note_color(body[cursor..cursor + width]) else { continue }
-        let name = cursor + width + 3
-        let end = body.find_from("}", name) ?? break
-        result.push(tip_escape(body[plain..start].clone()))
-        result.push("<span foreground='#$color'>${tip_escape(body[name..end].clone())}</span>")
-        cursor = end + 1
-        plain = cursor
+// Accept only planner styles. The desktop theme supplies the text size for
+// both small and medium runs. Never pass imported tag names through to Pango.
+priv fn note_style(tag: str) -> Option<(str, str)> {
+    match tag {
+        "s" | "m" => .Some(("", "")),
+        "b" => .Some(("<b>", "</b>")),
+        "i" => .Some(("<i>", "</i>")),
+        _ => {
+            if !tag.starts_with("rgb(") || !tag.ends_with(")") { return .None }
+            let .Some(color) = note_color(tag[4..tag.len() - 1]) else { return .None }
+            .Some(("<span foreground='#$color'>", "</span>"))
+        },
     }
-    result.push(tip_escape(body[plain..body.len()].clone()))
+}
+
+// Descriptions use Pango. Additional notes also feed plain-text tooltips,
+// comparisons and passive hints, so keep markup out of those model fields.
+priv fn format_note(text: str, rich: bool) -> str {
+    let result = ""
+    let endings: Vec<str> = []
+    let i: u64 = 0
+    while i < text.len() {
+        let c = text.byte(i)
+        if c == '<' {
+            let limit = text.floor_char_boundary(std.num.min(text.len(), i + 40))
+            let width = text[i..limit].find(">{") ?? 0
+            if width > 1 && note_style(text[i + 1..i + width]) is .Some(style) {
+                if endings.len() >= 32 { return if rich { tip_escape(text) } else { text.clone() } }
+                let (open, close) = style
+                if rich { result.push(open) }
+                endings.push(move close)
+                i += width + 2
+                continue
+            }
+        }
+        if c == '}' && !endings.is_empty() {
+            let close = endings.pop() ?? ""
+            if rich || close == "}" { result.push(close) }
+        } else {
+            if c == '{' && !endings.is_empty() {
+                if endings.len() >= 32 { return if rich { tip_escape(text) } else { text.clone() } }
+                endings.push("}")
+            }
+            if rich && c == '<' { result.push("&lt;") }
+            else if rich && c == '>' { result.push("&gt;") }
+            else if rich && c == '&' { result.push("&amp;") }
+            else {
+                let end = i + 1
+                while end < text.len() && !text.is_char_boundary(end) { end += 1 }
+                result.push(text[i..end])
+                i = end
+                continue
+            }
+        }
+        i += 1
+    }
+    if !endings.is_empty() { return if rich { tip_escape(text) } else { text.clone() } }
+    result = result.replace("\r\n", "\n").replace("\n- ", "\n• ")
+    if result.starts_with("- ") { return "• ${result[2..result.len()]}" }
     result
+}
+
+priv fn note_markup(text: str) -> str { format_note(text, true) }
+priv fn note_plain(text: str) -> str { format_note(text, false) }
+
+test "nested planner styles preserve literal braces and escape untrusted markup" {
+    let text = "<s>{<b>{<m>{Weapon {slot}}} & <i>{<a>text</a>}}"
+    assert note_markup(text) == "<b>Weapon {slot}</b> &amp; <i>&lt;a&gt;text&lt;/a&gt;</i>"
+    assert note_plain(text) == "Weapon {slot} & <a>text</a>"
 }
 
 test "planner notes render skill colors, bullets and escaped text" {

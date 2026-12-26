@@ -87,6 +87,22 @@ test "native planner string and object entries" {
     assert passives[1].detail == "Weapon set 2 · mana"
 }
 
+test "native planner annotations keep their text without nested display tags" {
+    let data = """
+        {"name":"Smith","skills":[{"id":"SkillGemShieldWall","additional_text":"<s>{Use <b>{Guard}}",
+        "support_skills":[{"id":"SupportGemRage","additional_text":"<i>{Swap}"}]}],
+        "inventory_slots":[{"inventory_id":"Weapon","additional_text":"<rgb(200, 103, 110)>{<b>{<m>{Smithing Hammer}}}"}],
+        "passives":[{"id":"42","additional_text":"<s>{- }<i>{<s>{Next node: Melee Damage}}"}],
+        "description":"<s>{<rgb(27, 162, 155)>{Shield Wall}}"}
+        """
+    let guide = load_guide(data, Map.new()) ?? Guide {}
+    assert guide.sections.len() == 4
+    assert guide.sections[0].stages[0].rows[0].detail == "Rage — Swap\nUse Guard"
+    assert guide.sections[1].stages[0].rows[0].detail == "Smithing Hammer"
+    assert guide.sections[2].stages[0].rows[0].detail == "42\n• Next node: Melee Damage"
+    assert guide.sections[3].stages[0].rows[0].detail == "<s>{<rgb(27, 162, 155)>{Shield Wall}}"
+}
+
 test "reject invalid exports and malformed native builds" {
     for input in [
         "", "not a code", "<broken", "<Other/>", "<!DOCTYPE x><x/>", "{}",
