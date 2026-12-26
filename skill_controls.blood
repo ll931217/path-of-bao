@@ -1,0 +1,80 @@
+namespace bao
+
+priv fn skill_state(record: Record, stage: Stage, index: u64, row: u64) -> SkillState {
+    let detected = if stage.links.is_empty() { SkillState.Missing } else { stage.links[row].state }
+    if detected == .Inactive || (!stage.links.is_empty() && stage.links[row].extra) { return .Inactive }
+    let id = "Skills/$index/$row"
+    if record.checked.contains(id) { return .Complete }
+    if record.unchecked_skills.contains(id) { return .Missing }
+    detected
+}
+
+priv fn override_skill(mut s: Session, reset: bool) {
+    let state = skill_state(s.record, s.guide.sections[s.section].stages[s.stage], s.stage, s.row)
+    if state == .Inactive { return }
+    let id = "${position(s)}/${s.row}"
+    s.record.checked = s.record.checked.filter { entry => entry != id }
+    s.record.unchecked_skills = s.record.unchecked_skills.filter { entry => entry != id }
+    if reset { return }
+    if state == .Complete { s.record.unchecked_skills.push(move id) }
+    else { s.record.checked.push(move id) }
+}
+
+priv fn focus_current_skill(mut s: Session) {
+    if s.record.section != "Skills" { return }
+    let links = s.guide.sections[s.section].stages[s.stage].links
+    if links.is_empty() || (s.row < links.len() && links[s.row].state != .Inactive) { return }
+    s.row = 0
+    for i in 0..links.len() {
+        if !links[i].extra && links[i].state != .Inactive {
+            s.row = i
+            return
+        }
+    }
+}
+
+// Recalculate the plan on a level event even if the stage title did not change.
+priv fn refresh_skill_levels(mut s: Session) {
+    for i in 0..s.guide.sections.len() {
+        if s.guide.sections[i].title != "Skills" { continue }
+        add_loadout(mut s)
+        focus_current_skill(mut s)
+        return
+    }
+}
+
+test "manual skill decisions survive reload until reset, independent of detected progress" {
+    let data = r#"{"name":"Plan","skills":[{"id":"Arc","level_interval":[1,13]},{"id":"Arc","level_interval":[14,100]}]}"#
+    let guide = load_guide(data, Map.new()) ?? Guide {}
+    let s = Session { saved: Saved { character: "A" } }
+    s.saved.profiles.insert("A", Character { level: 5 })
+    record_skills(mut s.saved, [Row { title: "Arc" }, Row { title: "Spark" }], s.gems)
+    activate(mut s, guide.clone(), data)
+    assert done(s, 0) && s.record.checked.is_empty()
+    navigate(mut s, "Return")
+    assert !done(s, 0)
+    remember(mut s)
+    let next = Session { saved: std.json.decode<Saved>(std.json.encode(s.saved))? }
+    activate(mut next, move guide, data)
+    assert !done(next, 0)
+    navigate(mut next, "Auto")
+    assert done(next, 0) && next.record.unchecked_skills.is_empty()
+    next.saved.profiles.insert("A", Character { level: 14 })
+    refresh_skill_levels(mut next)
+    assert next.row == 1 && !done(next, 0) && done(next, 1)
+    assert next.guide.sections[0].stages[0].rows.len() == 3
+    next.row = 0
+    navigate(mut next, "Return")
+    next.row = 2
+    navigate(mut next, "Return")
+    assert next.record.checked.is_empty() && next.record.unchecked_skills.is_empty()
+    next.row = 1
+    next.saved.skill_history.clear()
+    next.saved.scans.clear()
+    refresh_skill_levels(mut next)
+    assert !done(next, 1)
+    navigate(mut next, "Return")
+    assert done(next, 1)
+    navigate(mut next, "Auto")
+    assert !done(next, 1)
+}

@@ -105,6 +105,12 @@ priv fn compare_source(mut stage: Stage, count: u64, targets: Map<str, u64>, row
 
 // Preserve all guide indices. Read-only observations follow the checklist.
 priv fn skill_comparison(mut stage: Stage, saved: Saved, book: GemBook) {
+    if !stage.links.is_empty() {
+        let planned: u64 = 0
+        for info in stage.links { if !info.extra { planned += 1 } }
+        stage.rows = stage.rows.slice(0, planned)
+        stage.links.clear()
+    }
     let count = stage.rows.len()
     let profile = saved.profiles.get(saved.character) ?? Character {}
     let targets = Map.new<str, u64>()

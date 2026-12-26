@@ -192,7 +192,20 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     let switched = bind_passives(mut ui.picker.tracker, s, stage, ui.picker.needs_identity)
     if !switched && now < ui.picker.tracker.next { return false }
     ui.picker.tracker.next = now + 500_000
+    let before = s.saved.profiles.get(s.saved.character) ?? Character {}
     let name = read_levels(mut ui.picker.tracker, mut s.saved)
+    let after = s.saved.profiles.get(s.saved.character) ?? Character {}
+    if before.level != after.level && (name.is_empty() || name == s.saved.character) && !s.guide.sections.is_empty() {
+        refresh_skill_levels(mut s)
+        clear_board(mut ui)
+        if name.is_empty() {
+            refresh_picker(mut ui.picker, s)
+            let _ = follow_stage(mut s)
+            rebuild(mut ui, s)
+            update_view(mut ui, s)
+            save_progress(ui, mut s)
+        }
+    }
     let login = ui.picker.tracker.login
     ui.picker.tracker.login = false
     // Enter can confirm character selection before the first instance loads.
