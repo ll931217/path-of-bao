@@ -92,7 +92,10 @@ The five recessed positions per line show the layout only. An unfilled position 
 
 - **✓** marks a support that matches this skill’s build plan. Scans compare names without tiers.
 - **+** marks an additional support for that skill. **Not seen** means the latest scan didn’t show the skill.
-- The switches and progress counter track manual checks. Extra skills and supports with unknown links appear at the end of the list as read-only rows. If the guide has no planned skills, the Skills pane shows the available snapshots directly.
+- **Complete** means one copy of the active skill has every planned support for your current level. Extra supports are fine. **Partial** means the skill was found but at least one planned link is missing or unreadable. **Not detected** means there is no unambiguous match. Only current-level rows count. If your level is unknown, all ranges are shown and duplicate matches stay manual.
+- Flip the switch or use **Ctrl+Alt+Enter** in the HUD to override a row. **AUTO** returns it to detection. Existing manual checks stay in place for that character, build and stage.
+- A scan updates visible groups and remembers skills that scroll out of view. A fresh linked export replaces those observations and can confirm removals. Later scans update the skills they see. Scans match support families, while exports compare tiers.
+- Extra skills and supports with unknown links appear at the end of the list as read-only rows. If the guide has no planned skills, the Skills pane shows the available snapshots directly.
 
 Scanned supports appear in socket order. The same support can appear under multiple skills. The scanner pairs each recognized socket with the single skill heading directly above it in the same image. **Link unknown** means the scanner saw a support without a clear match to a skill, for example from a tooltip alone or a cropped row. Show the skill name and sockets together and press **Ctrl+Alt+G** to try again. Older scans have no link data until you rescan.
 

@@ -31,11 +31,13 @@ priv fn help_menu() -> u64 needs { Gtk, std.mem.Arena } {
     help_topic(body, "PANEL SCANS",
         "C · Character     G · Skills     P · Passives\nG scans visible skills and sockets. Click or drag gems in Skills to rescan.")
     help_topic(body, "SKILL LINKS",
-        "Compare BUILD with SCAN or EXPORT under each skill. ✓ matches a planned support. + is an extra support. Switches track your manual checklist.")
+        "Skills check off when a scan or export shows the skill and all planned supports for your level. Partial means a support is missing or unreadable. ✓ matches the plan. + is extra.")
+    help_topic(body, "SKILL SWITCHES",
+        "Flip a switch to set progress manually. Select AUTO to resume tracking. Scrolling away keeps the last result. Refresh a linked export to confirm removals.")
     help_topic(body, "GEM CHANGES",
         "Link unknown? Show the skill name and sockets together, then press Ctrl+Alt+G. Use this shortcut after switching windows too. Hovering can identify a missing gem. Refresh a linked export to confirm swaps.")
     help_topic(body, "MANUAL CONTROLS",
-        "Ctrl+Alt+B toggles the overlay. Scans and tracking continue with just the manager open. With the overlay on, Ctrl+Alt+Enter toggles the selected passive.")
+        "Ctrl+Alt+B toggles the overlay. Scans and tracking continue with just the manager open. With the overlay on, Ctrl+Alt+Enter toggles the selected checklist entry.")
     Gtk.show(scroll)
     Gtk.set_popover(button, menu)
     button

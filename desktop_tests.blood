@@ -222,8 +222,25 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             assert import_guide(mut ui, mut s, gear, names)
             save_progress(ui, mut s)
             assert ui.panes.len() == 2 && ui.panes[0].checks.len() == 1
-            navigate(mut s, "Return")
             let fresh = Reading { rows: [Row { title: "Arc", detail: "Skill", supports: ["Chain", "Rage"] }] }
+            apply_reading(mut ui, mut s, mut keys, names, fresh.clone())
+            assert s.record.checked.is_empty() && pane_total(ui.panes[0]) == 1
+            assert Gtk.checked(ui.panes[0].checks[0]) != 0 && Gtk.visible(ui.panes[0].resets[0]) == 0
+            Gtk.set_checked(ui.panes[0].checks[0], 0)
+            assert select_row(ui, mut s, "")
+            update_view(mut ui, s)
+            assert !done(s, 0) && Gtk.visible(ui.panes[0].resets[0]) != 0
+            Gtk.set_active(ui.panes[0].resets[0], 1)
+            assert select_row(ui, mut s, "")
+            update_view(mut ui, s)
+            assert done(s, 0) && Gtk.visible(ui.panes[0].resets[0]) == 0
+            let offscreen = Reading { rows: [Row { title: "Spark", detail: "Skill" }] }
+            apply_reading(mut ui, mut s, mut keys, names, move offscreen)
+            assert ui.panes[0].marked[0] && done(s, 0)
+            let swap = Reading { rows: [Row { title: "Arc", detail: "Skill", supports: ["Rage"] }] }
+            apply_reading(mut ui, mut s, mut keys, names, move swap)
+            assert !ui.panes[0].marked[0] && s.guide.sections[0].stages[0].links[0].state == .Partial
+            navigate(mut s, "Return")
             apply_reading(mut ui, mut s, mut keys, names, move fresh)
             assert s.record.section == "Skills" && done(s, 0) && ui.panes.len() == 2
             assert s.guide.sections[0].stages[0].links[0].lines[1].text == "✓ Chain   + Rage"
