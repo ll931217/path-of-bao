@@ -1,11 +1,16 @@
 namespace bao
 
 @derive(std.Json)
-pub struct Row { pub title: str, pub detail: str = "", pub node: str = "", pub skill: str = "", pub supports: Vec<str> = [] }
+pub struct Row {
+    pub title: str, pub detail: str = "", pub node: str = "", pub skill: str = "", pub supports: Vec<str> = [],
+    // Active gem first, followed by each support in socket order. Legacy rows and scans can omit this.
+    pub gem_details: Vec<str> = [],
+}
 // Display-only comparisons live on the current guide, never in a saved scan.
+pub struct GemSlot { pub name: str, pub detail: str = "", pub mark: str = "" }
 pub struct LinkLine {
     pub source: str, pub text: str, pub style: str = "muted",
-    pub markup: str = "", pub note: str = "",
+    pub markup: str = "", pub note: str = "", pub gems: Vec<GemSlot> = [],
 }
 pub struct SkillInfo { pub lines: Vec<LinkLine> = [], pub extra: bool = false }
 pub struct Stage { pub title: str, pub rows: Vec<Row> = [], pub links: Vec<SkillInfo> = [] }

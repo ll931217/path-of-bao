@@ -1,5 +1,20 @@
 namespace bao
 
+priv fn active_gem(row: Row) -> GemSlot {
+    let name = if row.skill.is_empty() { row.title.clone() } else { row.skill.clone() }
+    GemSlot { name, detail: row.gem_details.get_cloned(0) ?? row.title.clone() }
+}
+
+priv fn support_gems(row: Row) -> Vec<GemSlot> {
+    let slots: Vec<GemSlot> = []
+    for i in 0..row.supports.len() {
+        let name = row.supports[i].clone()
+        let detail = row.gem_details.get_cloned(i + 1) ?? name.clone()
+        slots.push(GemSlot { name, detail })
+    }
+    slots
+}
+
 priv fn skill_key(row: Row) -> str {
     let name = if row.skill.is_empty() { row.title.clone() } else { row.skill.clone() }
     std.text.ascii_lower_str(name.trim()).replace(" ", "")
@@ -38,16 +53,18 @@ priv fn observed_line(plan: Row, actual: Row, scan: bool) -> LinkLine {
     }
     let names: Vec<str> = []
     let spans: Vec<str> = []
-    for gem in actual.supports {
-        let key = link_key(gem, scan)
+    let gems = support_gems(actual)
+    for gem in mut gems {
+        let key = link_key(gem.name, scan)
         let n = keys.get(key) ?? 0
         if n > 0 { keys.insert(key.clone(), n - 1) }
         let ink = if n > 0 { "#ff5b70" } else { "#f6bd6b" }
-        let label = if n > 0 { "✓ $gem" } else { "+ $gem" }
+        gem.mark = if n > 0 { "✓" } else { "+" }
+        let label = "${gem.mark} ${gem.name}"
         spans.push("<span foreground='$ink'>${tip_escape(label)}</span>")
         names.push(move label)
     }
-    LinkLine { source, note, text: std.text.join(names, "   "), markup: std.text.join(spans, "   ") }
+    LinkLine { source, note, text: std.text.join(names, "   "), markup: std.text.join(spans, "   "), gems }
 }
 
 priv fn compare_source(mut stage: Stage, count: u64, rows: Vec<Row>, scan: bool) {
@@ -76,8 +93,9 @@ priv fn compare_source(mut stage: Stage, count: u64, rows: Vec<Row>, scan: bool)
         } else {
             let text = if scan { std.text.join(row.supports, " · ") } else { row.detail.clone() }
             let detail = if text.is_empty() { "No links shown" } else { text.clone() }
-            stage.rows.push(Row { title: row.title.clone() })
-            stage.links.push(SkillInfo { extra: true, lines: [LinkLine { source: source.clone(), text: detail }] })
+            stage.rows.push(row.clone())
+            let line = LinkLine { source: source.clone(), text: detail, gems: support_gems(row) }
+            stage.links.push(SkillInfo { extra: true, lines: [move line] })
         }
     }
     for i in 0..count {
@@ -87,8 +105,11 @@ priv fn compare_source(mut stage: Stage, count: u64, rows: Vec<Row>, scan: bool)
         stage.links[i].lines.push(LinkLine { source: source.clone(), text })
     }
     if !unknown.is_empty() {
-        stage.rows.push(Row { title: "Link unknown" })
-        stage.links.push(SkillInfo { extra: true, lines: [LinkLine { source, text: std.text.join(unknown, " · ") }] })
+        let text = std.text.join(unknown, " · ")
+        let row = Row { title: "Link unknown", supports: move unknown }
+        let line = LinkLine { source, text, gems: support_gems(row) }
+        stage.rows.push(move row)
+        stage.links.push(SkillInfo { extra: true, lines: [move line] })
     }
 }
 
@@ -97,7 +118,8 @@ priv fn skill_comparison(mut stage: Stage, saved: Saved) {
     let count = stage.rows.len()
     for row in stage.rows {
         let plan = if row.detail.is_empty() { "No supports listed" } else { row.detail.clone() }
-        stage.links.push(SkillInfo { lines: [LinkLine { source: "BUILD", text: plan, style: "planned" }] })
+        let line = LinkLine { source: "BUILD", text: plan, style: "planned", gems: support_gems(row) }
+        stage.links.push(SkillInfo { lines: [move line] })
     }
     if saved.scans.lookup(saved.character) is .Some(rows) { compare_source(mut stage, count, rows, true) }
     if saved.loadouts.lookup(saved.character) is .Some(snapshot) { compare_source(mut stage, count, snapshot.rows, false) }
@@ -112,6 +134,7 @@ test "a scan compares only visible links on their own skill, including native ti
     assert stage.links[0].lines[1].text == "✓ Chain   + Rage"
     assert stage.links[1].lines[1].text == "Not seen"
     assert stage.rows[2].title == "Link unknown" && stage.links[2].extra
+    assert stage.links[2].lines[0].gems[0].name == "Blind"
     assert link_key("Chain II", false) == link_key("Chain Two", false)
     assert link_key("Chain III", false) != link_key("Chain Two", false)
 }
@@ -122,4 +145,46 @@ test "mixed support marks distinguish each link and keep export details safe" {
     let line = observed_line(plan, actual, false)
     assert line.markup.contains("✓ Chain II") && line.markup.contains("+ &lt;Rage &amp; more&gt;")
     assert line.note.contains("Arc 12") && line.note.contains("Chain II 7")
+}
+
+test "gem details follow enabled gems in labeled groups and retain each duplicate independently" {
+    let xml = """
+        <PathOfBuilding2><Build/><Skills><Skill label="Main">
+        <Gem nameSpec="Arc" level="10" quality="5" note="Keep"/>
+        <Gem nameSpec="Disabled" enabled="false"/>
+        <Gem nameSpec="Rage" level="1" note="One · two"/><Gem nameSpec="Rage" level="2"/>
+        </Skill></Skills></PathOfBuilding2>
+        """
+    let guide = load_guide(xml, Map.new()) ?? Guide {}
+    let row = guide.sections[0].stages[0].rows[0]
+    assert row.title == "Main" && active_gem(row).name == "Arc"
+    assert active_gem(row).detail == "Arc 10 (+5%) — Keep"
+    let .Some(snap) = pob_snapshot(xml, "Hero") else { assert false; return }
+    let line = observed_line(Row { title: "Arc", supports: ["Rage"] }, snap.gems.rows[0], false)
+    assert line.gems.len() == 2 && line.gems[0].mark == "✓" && line.gems[1].mark == "+"
+    assert line.gems[0].detail == "Rage 1 — One · two" && line.gems[1].detail == "Rage 2"
+    assert snap.gems.rows[0].gem_details == row.gem_details
+}
+
+test "planner ranges, export quality and legacy names survive socket presentation" {
+    let data = """
+        {"name":"Smith","skills":[{"id":"Arc","level_interval":[1,12],"additional_text":"Main",
+        "support_skills":[{"id":"Rage","level_interval":[4,12],"additional_text":"Swap"}]}]}
+        """
+    let guide = load_guide(data, Map.new()) ?? Guide {}
+    let stage = guide.sections[0].stages[0].clone()
+    let saved = Saved { character: "Hero" }
+    let json = """
+        {"character":{"name":"Hero","level":8,"skills":[{"typeLine":"Spark","properties":[{"name":"Level","values":[["3",0]]}],
+        "socketedItems":[{"typeLine":"Rage","properties":[{"name":"Quality","values":[["+10%",0]]}]}]}]}}
+        """
+    let snap = character_snapshot(json)?
+    saved.loadouts.insert("Hero", snap.gems.clone())
+    skill_comparison(mut stage, saved)
+    assert active_gem(stage.rows[0]).detail == "Arc · Lv 1–12 — Main"
+    assert stage.links[0].lines[0].gems[0].detail == "Rage · Lv 4–12 — Swap"
+    assert stage.links[1].extra && active_gem(stage.rows[1]).name == "Spark"
+    assert stage.links[1].lines[0].gems[0].detail == "Rage (+10%)"
+    let old = std.json.decode<Row>(r#"{"title":"Arc","supports":["Chain","Rage"]}"#)?
+    assert active_gem(old).name == "Arc" && support_gems(old)[1].detail == "Rage"
 }

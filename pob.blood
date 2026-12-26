@@ -105,6 +105,7 @@ priv fn add_skills(mut skills: Section, nodes: Vec<Element>, id: u64) fails { In
             if skill.tag != "Skill" || skill.attr("enabled") == "false" || skill.attr("removed") == "true" { continue }
             let label = skill.attr("label")
             let gems: Vec<str> = []
+            let gem_details: Vec<str> = []
             let active = ""
             let linked: Vec<str> = []
             for child in skill.children {
@@ -112,12 +113,13 @@ priv fn add_skills(mut skills: Section, nodes: Vec<Element>, id: u64) fails { In
                 let title = gem_title(nodes[child])
                 if title.is_empty() { continue }
                 let name = gem_identity(nodes[child])
+                gem_details.push(title.clone())
                 if active.is_empty() { active = move name } else { linked.push(move name) }
                 if label.is_empty() { label = move title } else { gems.push(move title) }
             }
             if !active.is_empty() {
                 let details = combine(skill.attr("slot"), "\n", std.text.join(gems, " · "))
-                stage.rows.push(Row { title: move label, detail: move details, skill: move active, supports: move linked })
+                stage.rows.push(Row { title: move label, detail: move details, skill: move active, supports: move linked, gem_details })
             }
         }
         append_stage(mut skills, move stage)?

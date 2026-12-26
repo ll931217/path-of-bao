@@ -15,24 +15,29 @@ priv struct Snapshot {
     gems: Loadout,
 }
 
-priv fn item_title(item: std.json.Cursor, mut names: Vec<str>) -> str fails { std.json.Bad, InvalidGuide } {
+priv fn item_title(item: std.json.Cursor, mut names: Vec<str>, mut details: Vec<str>) -> str fails { std.json.Bad, InvalidGuide } {
     let title = field_text(item, "typeLine")?.trim()
     if title.is_empty() { title = field_text(item, "baseType")?.trim() }
     if title.is_empty() || title.len() > 180 { fail InvalidGuide {} }
     names.push(title.clone())
+    let quality = ""
+    let level = ""
     if item.get_field("properties")? is .Some(props) {
         let properties = props
         while properties.next_elem()? is .Some(prop) {
-            if field_text(prop, "name")? != "Level" { continue }
+            let key = field_text(prop, "name")?
+            if key != "Level" && key != "Quality" { continue }
             let values = prop.field("values")?
-            let .Some(pair) = values.next_elem()? else { break }
+            let .Some(pair) = values.next_elem()? else { continue }
             if pair.next_elem()? is .Some(first) {
                 let text = first.as_str()?
-                if text.len() <= 32 && !text.contains("\0") { title.push(" $text") }
+                if text.len() > 32 || text.contains("\0") { continue }
+                if key == "Level" { level = move text } else { quality = move text }
             }
-            break
         }
     }
+    if !level.is_empty() { title.push(" $level") }
+    details.push(if quality.is_empty() { title.clone() } else { "$title ($quality)" })
     title
 }
 
@@ -62,17 +67,18 @@ priv fn character_snapshot(text: str) -> Snapshot fails { std.json.Bad, InvalidG
     while skills.next_elem()? is .Some(item) {
         if gems.rows.len() >= 64 { fail InvalidGuide {} }
         let start = gems.names.len()
-        let title = item_title(item, mut gems.names)?
+        let gem_details: Vec<str> = []
+        let title = item_title(item, mut gems.names, mut gem_details)?
         let linked: Vec<str> = []
         if item.get_field("socketedItems")? is .Some(items) {
             let list = items
             while list.next_elem()? is .Some(gem) {
                 if linked.len() >= 12 { fail InvalidGuide {} }
-                linked.push(item_title(gem, mut gems.names)?)
+                linked.push(item_title(gem, mut gems.names, mut gem_details)?)
             }
         }
         gems.rows.push(Row { title, detail: std.text.join(linked, " · "), skill: gems.names[start].clone(),
-            supports: gems.names.slice(start + 1, gems.names.len()) })
+            supports: gems.names.slice(start + 1, gems.names.len()), gem_details })
     }
     if !doc.at_end() { fail InvalidGuide {} }
     Snapshot { name, level, role, current, gems: move gems }
@@ -103,6 +109,7 @@ priv fn pob_snapshot(text: str, name: str) -> Option<Snapshot> {
                     if gem.is_empty() { continue }
                     if gem.len() > 256 || linked.len() >= 12 { return .None }
                     gems.names.push(gem_identity(nodes[child]))
+                    row.gem_details.push(gem.clone())
                     if row.title.is_empty() { row.title = move gem } else { linked.push(move gem) }
                 }
                 if row.title.is_empty() { continue }
