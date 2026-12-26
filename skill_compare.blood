@@ -34,7 +34,7 @@ priv fn link_key(name: str, scan: bool) -> str {
     scan_label(name)
 }
 
-priv fn observed_line(plan: Row, actual: Row, scan: bool, book: GemBook) -> LinkLine {
+priv fn observed_line(plan: Vec<GemSlot>, actual: Row, scan: bool, book: GemBook) -> LinkLine {
     let source = if scan { "SCAN" } else { "EXPORT" }
     let note = if scan { "" } else { combine(actual.title, "\n", actual.detail) }
     // Older saved exports only have formatted text. Do not split the
@@ -46,8 +46,8 @@ priv fn observed_line(plan: Row, actual: Row, scan: bool, book: GemBook) -> Link
         return LinkLine { source, note, text: if scan { "Skill seen · Links unknown" } else { "No support gems" } }
     }
     let keys = Map.new<str, u64>()
-    for gem in plan.supports {
-        let key = link_key(gem_info(book, gem, true, false).name, scan)
+    for gem in plan {
+        let key = link_key(gem_info(book, gem.name, true, false).name, scan)
         let n = keys.get(key) ?? 0
         keys.insert(key.clone(), n + 1)
     }
@@ -63,16 +63,8 @@ priv fn observed_line(plan: Row, actual: Row, scan: bool, book: GemBook) -> Link
     LinkLine { source, note, text: std.text.join(names, "   "), gems }
 }
 
-priv fn compare_source(mut stage: Stage, count: u64, rows: Vec<Row>, scan: bool, book: GemBook) {
+priv fn compare_source(mut stage: Stage, count: u64, targets: Map<str, u64>, rows: Vec<Row>, scan: bool, book: GemBook) {
     let source = if scan { "SCAN" } else { "EXPORT" }
-    let targets = Map.new<str, u64>()
-    for i in 0..count {
-        let key = skill_key(stage.rows[i], book)
-        // Multiple build groups can have the same active gem. Keep the
-        // observed group separate when we cannot identify a unique target.
-        let index = if targets.contains(key) { count } else { i }
-        targets.insert(key.clone(), index)
-    }
     let seen = Set.new<str>()
     let unknown: Vec<str> = []
     for row in rows {
@@ -84,7 +76,7 @@ priv fn compare_source(mut stage: Stage, count: u64, rows: Vec<Row>, scan: bool,
         let i = targets.get(key) ?? count
         let _ = seen.insert(move key)
         if i < count {
-            let line = observed_line(stage.rows[i], row, scan, book)
+            let line = observed_line(stage.links[i].lines[0].gems, row, scan, book)
             stage.links[i].lines.push(move line)
         } else {
             let text = if scan { std.text.join(row.supports, " · ") } else { row.detail.clone() }
@@ -95,6 +87,7 @@ priv fn compare_source(mut stage: Stage, count: u64, rows: Vec<Row>, scan: bool,
         }
     }
     for i in 0..count {
+        if stage.links[i].state == .Inactive { continue }
         let key = skill_key(stage.rows[i], book)
         if seen.contains(key) && (targets.get(key) ?? count) == i { continue }
         let text = if seen.contains(key) { "Multiple build groups" }
@@ -113,13 +106,28 @@ priv fn compare_source(mut stage: Stage, count: u64, rows: Vec<Row>, scan: bool,
 // Preserve all guide indices. Read-only observations follow the checklist.
 priv fn skill_comparison(mut stage: Stage, saved: Saved, book: GemBook) {
     let count = stage.rows.len()
-    for row in stage.rows {
-        let plan = if row.detail.is_empty() { "No supports listed" } else { row.detail.clone() }
-        let line = LinkLine { source: "BUILD", text: plan, gems: support_gems(row) }
-        stage.links.push(SkillInfo { lines: [move line] })
+    let profile = saved.profiles.get(saved.character) ?? Character {}
+    let targets = Map.new<str, u64>()
+    for i in 0..count {
+        let row = stage.rows[i]
+        let eligible = level_applies(row, 0, profile.level)
+        let line = build_line(row, if eligible { profile.level } else { 0 })
+        let state: SkillState = if eligible { .Missing } else { .Inactive }
+        stage.links.push(SkillInfo { lines: [move line], state })
+        if !eligible { continue }
+        let key = skill_key(row, book)
+        // Do not guess between two groups valid at the same level.
+        let index = if targets.contains(key) { count } else { i }
+        targets.insert(key.clone(), index)
     }
-    if saved.scans.lookup(saved.character) is .Some(rows) { compare_source(mut stage, count, rows, true, book) }
-    if saved.loadouts.lookup(saved.character) is .Some(snapshot) { compare_source(mut stage, count, snapshot.rows, false, book) }
+    if saved.scans.lookup(saved.character) is .Some(rows) {
+        compare_source(mut stage, count, targets, rows, true, book)
+    }
+    if saved.loadouts.lookup(saved.character) is .Some(snapshot) {
+        compare_source(mut stage, count, targets, snapshot.rows, false, book)
+        assess_skills(mut stage, count, targets, snapshot.rows, false, book)
+    }
+    assess_skills(mut stage, count, targets, recent_skills(saved), true, book)
 }
 
 test "a scan compares only visible links on their own skill, including native tier names" {
@@ -139,7 +147,7 @@ test "a scan compares only visible links on their own skill, including native ti
 test "mixed support marks distinguish each link and keep export details safe" {
     let plan = Row { title: "Arc", supports: ["Chain II"] }
     let actual = Row { title: "Arc 12", skill: "Arc", detail: "Chain II 7 · A & B", supports: ["Chain II", "<Rage & more>"] }
-    let line = observed_line(plan, actual, false, GemBook {})
+    let line = observed_line(support_gems(plan), actual, false, GemBook {})
     assert line.gems[0].mark == "✓" && line.gems[1].mark == "+"
     let tip = gem_tip(GemInfo { name: line.gems[1].name.clone() }, line.gems[1], line.source, true)
     assert tip.contains("&lt;Rage &amp; more&gt;")
@@ -159,7 +167,7 @@ test "gem details follow enabled gems in labeled groups and retain each duplicat
     assert row.title == "Main" && active_gem(row).name == "Arc"
     assert active_gem(row).detail == "Arc 10 (+5%) — Keep"
     let .Some(snap) = pob_snapshot(xml, "Hero") else { assert false; return }
-    let line = observed_line(Row { title: "Arc", supports: ["Rage"] }, snap.gems.rows[0], false, GemBook {})
+    let line = observed_line([GemSlot { name: "Rage" }], snap.gems.rows[0], false, GemBook {})
     assert line.gems.len() == 2 && line.gems[0].mark == "✓" && line.gems[1].mark == "+"
     assert line.gems[0].detail == "Rage 1 — One · two" && line.gems[1].detail == "Rage 2"
     assert snap.gems.rows[0].gem_details == row.gem_details

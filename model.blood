@@ -23,7 +23,12 @@ pub struct GemSlot { pub name: str, pub detail: str = "", pub mark: str = "" }
 pub struct LinkLine {
     pub source: str, pub text: str, pub note: str = "", pub gems: Vec<GemSlot> = [],
 }
-pub struct SkillInfo { pub lines: Vec<LinkLine> = [], pub extra: bool = false }
+@derive(Copy, Eq)
+pub enum SkillState { Inactive, Missing, Partial, Complete }
+pub struct SkillInfo {
+    pub lines: Vec<LinkLine> = [], pub extra: bool = false,
+    pub state: SkillState = .Missing, pub evidence: str = "",
+}
 pub struct Stage { pub title: str, pub rows: Vec<Row> = [], pub links: Vec<SkillInfo> = [] }
 pub struct Section { pub title: str, pub stages: Vec<Stage> = [] }
 pub struct Guide { pub title: str = "", pub base: str = "", pub sections: Vec<Section> = [] }

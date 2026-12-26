@@ -1,0 +1,84 @@
+namespace bao
+
+priv fn build_line(row: Row, level: u64) -> LinkLine {
+    let all = support_gems(row)
+    let gems: Vec<GemSlot> = []
+    let details: Vec<str> = []
+    for i in 0..all.len() {
+        if !level_applies(row, i + 1, level) { continue }
+        gems.push(all[i].clone())
+        details.push(all[i].detail.clone())
+    }
+    let text = if gems.len() == all.len() { row.detail.clone() } else { std.text.join(details, " · ") }
+    if text.is_empty() { text = "No supports listed" }
+    LinkLine { source: "BUILD", text, gems }
+}
+
+// Evaluate each group independently. A later scan supersedes the export
+// for just that skill, even when the new group is only a partial match.
+priv fn assess_skills(mut stage: Stage, count: u64, targets: Map<str, u64>, rows: Vec<Row>, scan: bool, book: GemBook) {
+    let seen = Set.new<u64>()
+    for row in rows {
+        if scan && row.detail == "Support gem" { continue }
+        if !scan && row.skill.is_empty() { continue }
+        let i = targets.get(skill_key(row, book)) ?? continue
+        if i >= count { continue }
+        let plan = stage.links[i].lines[0].gems
+        let line = observed_line(plan, row, scan, book)
+        let matched: u64 = 0
+        for gem in line.gems { if gem.mark == "✓" { matched += 1 } }
+        if seen.insert(i) || stage.links[i].state != .Complete {
+            stage.links[i].state = if matched == plan.len() { .Complete } else { .Partial }
+            stage.links[i].evidence = line.source.clone()
+        }
+    }
+}
+
+test "skill checks follow the level range, current supports, swap, scroll and full removal" {
+    let data = """
+        {"name":"Levels","skills":[
+        {"id":"Arc","level_interval":[1,13],"support_skills":["Chain",{"id":"Rage","level_interval":[6,13]}]},
+        {"id":"Arc","level_interval":[14,100],"support_skills":["Rage"]},"Spark"]}
+        """
+    let guide = load_guide(data, Map.new()) ?? Guide {}
+    let s = Session { saved: Saved { character: "A" } }
+    s.saved.profiles.insert("A", Character { level: 5 })
+    let arc = Row { title: "Arc", supports: ["Chain", "Extra"] }
+    record_skills(mut s.saved, [arc], s.gems)
+    activate(mut s, guide.clone(), data)
+    let links = s.guide.sections[0].stages[0].links
+    assert links[0].state == .Complete && links[1].state == .Inactive && links[2].state == .Missing
+    assert links[0].lines[0].gems.len() == 1
+    s.saved.profiles.insert("A", Character { level: 6 })
+    record_skills(mut s.saved, [Row { title: "Spark" }], s.gems)
+    activate(mut s, guide.clone(), data)
+    assert s.guide.sections[0].stages[0].links[0].state == .Partial
+    assert s.guide.sections[0].stages[0].links[2].state == .Complete
+    let swapped = Row { title: "Arc", supports: ["Rage"] }
+    record_skills(mut s.saved, [swapped], s.gems)
+    activate(mut s, guide.clone(), data)
+    assert s.guide.sections[0].stages[0].links[0].state == .Partial
+    s.saved.profiles.insert("A", Character { level: 14 })
+    activate(mut s, guide.clone(), data)
+    assert s.guide.sections[0].stages[0].links[0].state == .Inactive
+    assert s.guide.sections[0].stages[0].links[1].state == .Complete
+    let empty = Snapshot { name: "A", gems: Loadout { label: "Export" } }
+    let _ = apply_snapshot(mut s.saved, GearLink {}, move empty)
+    activate(mut s, move guide, data)
+    assert s.guide.sections[0].stages[0].links[1].state == .Missing
+}
+
+test "automatic matches never combine sockets or accept an ambiguous group or the wrong export tier" {
+    let saved = Saved { character: "A" }
+    let plan = Row { title: "Arc", supports: ["Chain II", "Chain II"] }
+    let stage = Stage { title: "Test", rows: [plan, Row { title: "Spark" }, Row { title: "Spark" }] }
+    let actual = Row { title: "Arc", skill: "Arc", supports: ["Chain II", "Chain I"] }
+    saved.loadouts.insert("A", Loadout { label: "Test", rows: [actual.clone(), actual.clone()] })
+    skill_comparison(mut stage, saved, GemBook {})
+    assert stage.links[0].state == .Partial
+    record_skills(mut saved, [Row { title: "Arc", supports: ["Chain", "Chain"] }, Row { title: "Spark" }], GemBook {})
+    let next = Stage { title: "Test", rows: stage.rows.slice(0, 3) }
+    skill_comparison(mut next, saved, GemBook {})
+    assert next.links[0].state == .Complete && next.links[0].evidence == "SCAN"
+    assert next.links[1].state == .Missing && next.links[2].state == .Missing
+}

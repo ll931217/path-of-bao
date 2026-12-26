@@ -30,7 +30,7 @@ priv fn apply_reading(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     let count = result.rows.len()
     for row in result.rows { count += row.supports.len() }
     let changes = scan_changes(s.saved, result.rows)
-    s.saved.scans.insert(who.clone(), move result.rows)
+    record_skills(mut s.saved, result.rows, s.gems)
     let digest = s.digest.clone()
     if !display_selection(mut ui, mut s, mut keys, who, digest, names) { return }
     focus_skills(mut s, true)
@@ -109,7 +109,7 @@ priv fn scan_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map
             keys.panels.skills = SkillWatch {
                 width, height, character: s.saved.character.clone(), digest: s.digest.clone(),
             }
-            if click && !changed_panel(s.saved, result.rows) { return }
+            if click && s.saved.skill_history.contains(s.saved.character) && !changed_panel(s.saved, result.rows) { return }
         } else if click {
             keys.panels.skills = SkillWatch {}
             return
