@@ -25,12 +25,52 @@ window, button, label, entry, menuitem, treeview {
 .bao .counter { color: @ink; letter-spacing: 0.6px; }
 .bao .muted, .hud .muted, .bao .status, .bao .game { color: @muted; font-size: 14px; }
 .bao .error { color: #ff667c; }
-.bao .link-source {
-  font: bold 12px "OpenMono", "JetBrains Mono", monospace;
-  color: #aaa; letter-spacing: 0.6px; padding-top: 2px;
+.bao list row.skill-row { padding: 4px 6px 5px 1px; border: 0; }
+.bao list row.skill-row:selected { background: transparent; }
+.bao .skill-card {
+  background: #100f0e; border: 1px solid #574632; border-radius: 3px;
+  box-shadow: inset 0 0 0 2px #080706;
 }
-.bao .planned { font-size: 14px; }
-.bao list row.skill-row { padding-top: 6px; padding-bottom: 6px; }
+.bao row:selected .skill-card { border-color: #d0ab68; box-shadow: inset 0 0 0 1px #846539; }
+.bao .skill-head {
+  padding: 4px 10px 4px 7px; border-bottom: 1px solid #544635;
+  background: linear-gradient(to bottom, #39342c, #211e1a);
+  box-shadow: inset 0 1px #51483b, inset 0 -1px #090807;
+}
+.bao row:selected .skill-head { background: linear-gradient(to bottom, #504332, #30281e); }
+.bao .skill-name { font: bold 16px "DejaVu Serif", serif; color: #f3dfaf; text-shadow: 0 1px #000; }
+.bao .skill-level { color: #d8c39a; font-size: 13px; }
+.bao .skill-head switch { background: #171410; border: 1px solid #746144; }
+.bao .skill-head switch:checked { background: #d3ae6b; }
+.bao .skill-head switch slider { background: #dbc59e; }
+.bao .skill-head switch:checked slider { background: #211d18; }
+.bao .skill-icon, .bao .socket {
+  background: #11100d; border: 2px solid #bd9858; border-radius: 3px;
+  box-shadow: 0 0 0 1px #030303, 0 1px 3px 1px #000;
+}
+.bao .socket-strip { padding: 6px 9px 6px 5px; }
+.bao .socket-strip + .socket-strip { border-top: 1px solid #302920; }
+.bao .link-source { color: #bbaa8e; font: bold 11px "OpenMono", monospace; letter-spacing: 0.7px; }
+.bao .socket-status { color: #ad9f8a; font-size: 13px; }
+.bao .socket-chain {
+  background: linear-gradient(to bottom, transparent 43%, #443521 44%, #211a11 49%, #392e20 54%, transparent 55%);
+}
+.bao .socket, .bao .recess {
+  border-radius: 50%; min-width: 32px; min-height: 32px;
+  box-shadow: 0 0 0 2px #090805, 0 0 0 3px #463a28;
+}
+.bao .recess { background: #0d0c0b; border: 2px solid #2e2821; box-shadow: inset 0 2px 6px 1px #020202; }
+.bao .gem-target:hover .socket, .bao .gem-target:hover .skill-icon {
+  border-color: #ffdf95; box-shadow: 0 0 5px 2px #bd8a45;
+}
+.bao .gem-initials { font: bold 13px "DejaVu Serif", serif; color: #ebd198; }
+.bao .match, .bao .extra {
+  border-radius: 50%; min-width: 15px; min-height: 15px;
+  font: bold 12px sans-serif; color: #09130c; background: #98dfa8;
+}
+.bao .extra { background: #ffca84; }
+tooltip { border: 1px solid #957548; padding: 6px; }
+tooltip label { font: 14px "DejaVu Sans", sans-serif; color: #eee6d6; }
 .bao .row-title { font: bold 16px "OpenMono", "JetBrains Mono", monospace; }
 .bao .index {
   font: bold 14px "OpenMono", "JetBrains Mono", monospace; color: #969696; padding: 1px 5px; min-width: 19px;

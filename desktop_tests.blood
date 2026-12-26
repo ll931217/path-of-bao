@@ -1,6 +1,7 @@
 namespace bao
 
 priv extern service DisplayTest {
+    fn tip(widget: u64) -> Option<std.ffi.CStr> = "gtk_widget_get_tooltip_markup"
     fn offscreen() -> u64 = "gtk_offscreen_window_new"
     fn frame(window: u64) -> u64 = "gtk_offscreen_window_get_pixbuf"
     fn copy(board: u64, text: std.ffi.CStr, bytes: i32) = "gtk_clipboard_set_text"
@@ -16,6 +17,20 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         let keys = hotkeys()
         assert keys.ready
         let ui = manager()
+        // Even with no artwork cache, each socket owns its own escaped hover text.
+        let sample = DisplayTest.offscreen()
+        let pair = Gtk.box_new(0, 0)
+        Gtk.add(sample, pair)
+        let book = GemBook {}
+        for (name, support) in [("Rolling Slam", false), ("Brink", true)] {
+            let gem = GemSlot { name: name.clone(), detail: "$name <1> & 2" }
+            let icon = gem_widget(book, gem_info(book, name, support, false), gem, "BUILD", support)
+            Gtk.add(pair, icon)
+            let tip = owned_text(DisplayTest.tip(icon))
+            assert tip.contains("$name &lt;1&gt; &amp; 2")
+            assert tip.contains(if support { "Support" } else { "Active skill" })
+        }
+        Gtk.destroy(sample)
         let s = Session { saved: Saved {} }
         let xml = "<PathOfBuilding2><Build className=\"Druid\"/><Notes>Act 1\n\nAct 2</Notes></PathOfBuilding2>"
         let code = std.enc.base64_str(std.compress.deflate.deflate_zlib(xml), .Url)

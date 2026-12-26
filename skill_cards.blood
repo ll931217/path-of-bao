@@ -1,0 +1,137 @@
+namespace bao
+
+priv fn gem_picture(book: GemBook, key: str) -> u64 needs { Gtk } {
+    let .Some(encoded) = book.icons.lookup(key) else { return 0 }
+    if encoded.len() > 16384 { return 0 }
+    let bytes = std.enc.base64_decode_vec(encoded, .Standard) ?? return 0
+    // Only accept the cache builder's thumbnail size before invoking the decoder.
+    if bytes.len() < 33 { return 0 }
+    for i in [16u64, 20u64] {
+        if bytes[i] != 0 || bytes[i+1] != 0 || bytes[i+2] != 0 || bytes[i+3] != 32 { return 0 }
+    }
+    let loader = Gtk.loader(c"png", 0)
+    if loader == 0 { return 0 }
+    defer { Gtk.release(loader) }
+    let ok = Gtk.write_image(loader, bytes, bytes.len(), 0)
+    if Gtk.finish_image(loader, 0) == 0 || ok == 0 { return 0 }
+    let image = Gtk.pixbuf(loader)
+    if image == 0 { return 0 }
+    Gtk.picture(image)
+}
+
+priv fn gem_initials(name: str) -> str {
+    let initials = ""
+    for word in name.split(" ") {
+        if word.is_empty() { continue }
+        let end: u64 = 1
+        while !word.is_char_boundary(end) { end += 1 }
+        initials.push(word[0..end])
+        if initials.len() >= 2 { break }
+    }
+    if initials.is_empty() { return "?" }
+    std.text.ascii_upper_str(initials)
+}
+
+priv fn gem_widget(book: GemBook, info: GemInfo, gem: GemSlot, source: str, support: bool)
+    -> u64 needs { Gtk, std.mem.Arena } {
+    let target = styled(Gtk.event_box(), c"gem-target")
+    let rim = styled(Gtk.box_new(0, 0), if support { c"socket" } else { c"skill-icon" })
+    Gtk.add(target, rim)
+    Gtk.valign(target, 3)
+    Gtk.halign(target, 3)
+    let image = gem_picture(book, info.icon)
+    let face = if image != 0 { image } else { styled(Gtk.label(ctext(gem_initials(info.name))), c"gem-initials") }
+    Gtk.request(face, 32, 32)
+    if gem.mark.is_empty() { Gtk.add(rim, face) }
+    else {
+        let layer = Gtk.overlay()
+        Gtk.add(rim, layer)
+        Gtk.add(layer, face)
+        let mark = styled(Gtk.label(ctext(gem.mark)), if gem.mark == "✓" { c"match" } else { c"extra" })
+        Gtk.halign(mark, 2)
+        Gtk.valign(mark, 2)
+        Gtk.layer(layer, mark)
+        Gtk.pass_through(layer, mark, 1)
+    }
+    Gtk.tooltip_markup(target, ctext(gem_tip(info, gem, source, support)))
+    target
+}
+
+priv fn socket_strip(card: u64, book: GemBook, link: LinkLine) needs { Gtk, std.mem.Arena } {
+    let strip = styled(Gtk.box_new(0, 5), c"socket-strip")
+    Gtk.add(card, strip)
+    let tag = styled(Gtk.label(ctext(link.source)), c"link-source")
+    Gtk.request(tag, 52, -1)
+    Gtk.add(strip, tag)
+    if !link.note.is_empty() { Gtk.tooltip(tag, ctext(link.note)) }
+    let lines = Gtk.box_new(1, 3)
+    Gtk.pack(strip, lines, 1, 1, 0)
+    if link.gems.is_empty() && link.source != "BUILD" {
+        let _ = label(lines, link.text, "socket-status", true)
+        return
+    }
+    let start: u64 = 0
+    loop {
+        let line = styled(Gtk.box_new(0, 0), c"socket-chain")
+        Gtk.add(lines, line)
+        for i in start..(start + 5) {
+            if i < link.gems.len() {
+                let gem = link.gems[i]
+                let info = gem_info(book, gem.name, true, link.source == "SCAN")
+                Gtk.pack(line, gem_widget(book, info, gem, link.source, true), 1, 0, 0)
+            } else {
+                let empty = styled(Gtk.box_new(0, 0), c"recess")
+                Gtk.valign(empty, 3)
+                Gtk.pack(line, empty, 1, 0, 0)
+            }
+        }
+        start += 5
+        if start >= link.gems.len() { break }
+    }
+}
+
+priv fn skill_card(mut p: Pane, stage: Stage, i: u64, book: GemBook) needs { Gtk, std.mem.Arena } {
+    let row = stage.rows[i]
+    let card = styled(Gtk.box_new(1, 0), c"skill-card")
+    let header = styled(Gtk.box_new(0, 9), c"skill-head")
+    Gtk.add(card, header)
+    let snapshot = stage.links.is_empty()
+    let source = if snapshot { if stage.title == "Last scan" { "SCAN" } else { "EXPORT" } }
+        else { stage.links[i].lines[0].source.clone() }
+    let gem = active_gem(row)
+    let loose = snapshot && row.detail == "Support gem"
+    let info = gem_info(book, gem.name, loose, source == "SCAN")
+    if row.title != "Link unknown" {
+        Gtk.add(header, gem_widget(book, info, gem, source, loose))
+    }
+    let suffix = if row.title.starts_with("${gem.name} ") { row.title[gem.name.len()..row.title.len()].trim() } else { "" }
+    let level = if suffix.starts_with("· Lv ") { suffix[3..suffix.len()].clone() }
+        else if !suffix.is_empty() && suffix.byte(0) >= '0' && suffix.byte(0) <= '9' { "Lv $suffix" }
+        else { "" }
+    let name = if row.title == gem.name || !level.is_empty() { info.name.clone() } else { row.title.clone() }
+    let box = Gtk.box_new(1, 0)
+    Gtk.pack(header, box, 1, 1, 0)
+    Gtk.valign(box, 3)
+    let title = label(box, name, "skill-name", true)
+    if row.title != "Link unknown" { Gtk.tooltip_markup(title, ctext(gem_tip(info, gem, source, loose))) }
+    if !level.is_empty() {
+        let badge = styled(Gtk.label(ctext(short_text(level, 18))), c"skill-level")
+        Gtk.width(badge, 12)
+        Gtk.ellipsis(badge, 3)
+        Gtk.add(header, badge)
+    }
+    if !snapshot && !stage.links[i].extra {
+        let check = Gtk.switch_new()
+        Gtk.valign(check, 3)
+        Gtk.mnemonic(title, check)
+        Gtk.add(header, check)
+        p.checks.push(check)
+    }
+    if snapshot {
+        socket_strip(card, book, LinkLine { source, text: row.detail.clone(), gems: support_gems(row) })
+    } else {
+        for link in stage.links[i].lines { socket_strip(card, book, link) }
+    }
+    Gtk.add(p.list, card)
+    Gtk.add_class(Gtk.style(Gtk.row(p.list, i.to_i32())), c"skill-row")
+}

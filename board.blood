@@ -24,8 +24,9 @@ priv fn pane_stage(s: Session, i: u64) -> u64 {
     milestone_stage(s, i, saved % section.stages.len())
 }
 
-priv fn pane(box: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.mem.Arena } {
-    Gtk.request(box, 230, -1)
+priv fn pane(box: u64, section: Section, stage: u64, book: GemBook) -> Pane needs { Gtk, std.mem.Arena } {
+    let skills = section.title == "Skills" || section.title == EQUIPPED
+    Gtk.request(box, if skills { 300 } else { 230 }, -1)
     let top = Gtk.box_new(0, 8)
     Gtk.add(box, top)
     let heading = if section.title == EQUIPPED { "SKILLS" } else { std.text.ascii_upper_str(section.title) }
@@ -52,6 +53,10 @@ priv fn pane(box: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.me
     else { Gtk.pack(content, scroll, 1, 1, 0) }
     let rows = section.stages[stage].rows
     for i in 0..rows.len() {
+        if skills {
+            skill_card(mut p, section.stages[stage], i, book)
+            continue
+        }
         let row = rows[i]
         if section.title == "Notes" {
             let note = label(list, "", "", true)
@@ -63,30 +68,11 @@ priv fn pane(box: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.me
         let index = styled(Gtk.label(ctext(if number < 10 { "0$number" } else { "$number" })), c"index")
         Gtk.valign(index, 1)
         Gtk.add(line, index)
-        let content = Gtk.box_new(1, if section.title == "Skills" { 2 } else { 4 })
+        let content = Gtk.box_new(1, 4)
         Gtk.pack(line, content, 1, 1, 0)
         let title = label(content, row.title, "row-title", true)
-        let links = section.stages[stage].links
-        if !links.is_empty() {
-            for link in links[i].lines {
-                let pair = Gtk.box_new(0, 7)
-                Gtk.add(content, pair)
-                let tag = styled(Gtk.label(ctext(link.source)), c"link-source")
-                Gtk.request(tag, 54, -1)
-                Gtk.align(tag, 0.0)
-                Gtk.valign(tag, 1)
-                Gtk.add(pair, tag)
-                let text = Gtk.box_new(1, 0)
-                Gtk.pack(pair, text, 1, 1, 0)
-                let value = label(text, link.text, link.style, true)
-                if !link.markup.is_empty() { Gtk.markup(value, ctext(link.markup)) }
-                let hint = "✓ Matches the build    + Additional support    Scan shows visible sockets only"
-                Gtk.tooltip(pair, ctext(combine(link.note, "\n", hint)))
-            }
-        } else if !row.detail.is_empty() { let _ = label(content, row.detail, "muted", true) }
+        if !row.detail.is_empty() { let _ = label(content, row.detail, "muted", true) }
         Gtk.add(list, line)
-        if !links.is_empty() { Gtk.add_class(Gtk.style(Gtk.row(list, i.to_i32())), c"skill-row") }
-        if section.title == EQUIPPED || (!links.is_empty() && links[i].extra) { continue }
         let check = Gtk.switch_new()
         Gtk.valign(check, 3)
         Gtk.mnemonic(title, check)
@@ -136,7 +122,7 @@ priv fn rebuild(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
         for i in 0..sections.len() {
             let k = band(sections[i].title)
             let box = Gtk.box_new(1, 7)
-            ui.panes.push(pane(box, sections[i], pane_stage(s, i)))
+            ui.panes.push(pane(box, sections[i], pane_stage(s, i), s.gems))
             groups[k] = split(mut ui, groups[k], box, 0, "columns/$k")
         }
         let sheet: u64 = 0
