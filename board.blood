@@ -53,6 +53,10 @@ priv fn pane(box: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.me
     let rows = section.stages[stage].rows
     for i in 0..rows.len() {
         let row = rows[i]
+        if section.title == "Notes" {
+            let _ = label(list, row.detail, "", true)
+            continue
+        }
         let line = Gtk.box_new(0, 8)
         let number = i + 1
         let index = styled(Gtk.label(ctext(if number < 10 { "0$number" } else { "$number" })), c"index")
@@ -169,7 +173,8 @@ priv fn refresh_pane(mut p: Pane, s: Session, i: u64) -> u64 needs { Gtk, std.me
     // PoB may include both the base and ascendancy starts as entries. Neither costs a point.
     let total = p.marked.len() - p.tree.path.starts
     checked -= p.tree.path.starts
-    Gtk.text(p.counter, ctext(if section.title == EQUIPPED { "SNAPSHOT" } else { "$checked / $total" }))
+    if section.title == "Notes" { Gtk.hide(p.counter) }
+    else { Gtk.text(p.counter, ctext(if section.title == EQUIPPED { "SNAPSHOT" } else { "$checked / $total" })) }
     let target = if active { Gtk.row(p.list, s.row.to_i32()) } else { 0 }
     Gtk.select(p.list, target)
     if target != 0 && (!tree || Gtk.visible(p.tree.scroll) != 0) { Gtk.focus(target) }

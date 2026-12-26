@@ -2,12 +2,12 @@ namespace bao
 
 priv struct Panel {
     window: u64, section: u64, stage: u64, title: u64, detail: u64, scroll: u64, upcoming: u64,
-    content: u64, progress: u64, counter: u64, map: u64, image: u64 = 0
+    content: u64, progress: u64, counter: u64, check_hint: u64, map: u64, image: u64 = 0
 }
 
 priv struct Manager {
     window: u64, hud: Panel, picker: Picker, paste: u64, open: u64, folder: u64, install: u64, toggle: u64,
-    title: u64, board: u64, sheet: u64 = 0, count: u64, progress: u64, game: u64,
+    title: u64, board: u64, sheet: u64 = 0, count: u64, progress: u64, check_hint: u64, game: u64,
     status: u64, guide: u64, empty: u64, panes: Vec<Pane> = [],
     splitters: Map<str, u64> = Map.new(), sizes: Map<str, i32> = Map.new(),
     animation: Animation = Animation {}, selection: motion.Value = motion.rest(0.0)
@@ -47,7 +47,7 @@ priv fn brand(parent: u64, size: i32) needs { Gtk } {
     Gtk.add(parent, lockup)
 }
 
-priv fn legend(parent: u64, compact: bool) needs { Gtk } {
+priv fn legend(parent: u64, compact: bool) -> u64 needs { Gtk } {
     let line = styled(Gtk.box_new(0, 6), c"legend")
     Gtk.halign(line, 3)
     Gtk.add(parent, line)
@@ -61,14 +61,19 @@ priv fn legend(parent: u64, compact: bool) needs { Gtk } {
         Gtk.halign(tail, 3)
         Gtk.add(parent, tail)
     }
-    for (key, name) in [(c"PgUp/Dn", c"Stage"), (c"Enter", c"Check")] {
-        Gtk.add(tail, styled(Gtk.label(key), c"key"))
-        Gtk.add(tail, Gtk.label(name))
-    }
+    Gtk.add(tail, styled(Gtk.label(c"PgUp/Dn"), c"key"))
+    Gtk.add(tail, Gtk.label(c"Stage"))
+    let check_hint = Gtk.box_new(0, 6)
+    Gtk.add(check_hint, styled(Gtk.label(c"Enter"), c"key"))
+    Gtk.add(check_hint, Gtk.label(c"Check"))
+    Gtk.add(tail, check_hint)
+    Gtk.show(check_hint)
+    Gtk.explicit_show(check_hint, 1)
     if compact {
         Gtk.add(tail, styled(Gtk.label(c"Home/End"), c"key"))
         Gtk.add(tail, Gtk.label(c"Scroll"))
     }
+    check_hint
 }
 
 priv fn panel() -> Panel needs { Gtk, std.mem.Arena } {
@@ -107,8 +112,8 @@ priv fn panel() -> Panel needs { Gtk, std.mem.Arena } {
     Gtk.add(body, map)
     let upcoming = label(body, "", "upcoming", false)
     Gtk.add(body, Gtk.separator(0))
-    legend(body, true)
-    Panel { window: win, section, stage, title, detail, scroll, upcoming, content, progress, counter, map }
+    let check_hint = legend(body, true)
+    Panel { window: win, section, stage, title, detail, scroll, upcoming, content, progress, counter, check_hint, map }
 }
 
 priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
@@ -163,7 +168,7 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     let board = Gtk.box_new(1, 0)
     Gtk.add(scroll, board)
     Gtk.pack(guide, scroll, 1, 1, 0)
-    legend(guide, false)
+    let check_hint = legend(guide, false)
     Gtk.add(body, Gtk.separator(0))
     let files = Gtk.box_new(0, 12)
     Gtk.add(body, files)
@@ -180,7 +185,7 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Gtk.show(window)
     Gtk.hide(guide)
     Gtk.sensitive(toggle, 0)
-    Manager { window, picker, hud: panel(), paste, open, folder, install, toggle, title, board, count, progress, game, status, guide, empty }
+    Manager { window, picker, hud: panel(), paste, open, folder, install, toggle, title, board, count, progress, check_hint, game, status, guide, empty }
 }
 
 priv fn passive_hint(s: Session, row: Row, path: Route) -> str {
@@ -234,7 +239,10 @@ priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checke
             }
         }
     }
-    if s.record.section == EQUIPPED { Gtk.hide(p.progress) } else { Gtk.show(p.progress) }
+    if s.record.section == "Notes" {
+        counter = ""
+        if after == stage.rows.len() { upcoming = "" }
+    }
     Gtk.text(p.section, ctext(if s.record.section == EQUIPPED { "SKILLS" } else { std.text.ascii_upper_str(s.record.section) }))
     Gtk.text(p.counter, ctext(counter))
     Gtk.text(p.stage, ctext("${stage.title}  /  ${hud_identity(s)}"))
@@ -264,11 +272,13 @@ priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
         if i == s.section { checked = n }
     }
     let total = ui.panes[s.section].marked.len() - ui.panes[s.section].tree.path.starts
-    if s.record.section == EQUIPPED {
-        Gtk.text(ui.count, c"SNAPSHOT")
-        Gtk.hide(ui.progress)
+    let tracked = tracks_progress(s.record.section)
+    for widget in [ui.progress, ui.hud.progress, ui.check_hint, ui.hud.check_hint] {
+        if tracked { Gtk.show_one(widget) } else { Gtk.hide(widget) }
+    }
+    if !tracked {
+        Gtk.text(ui.count, if s.record.section == EQUIPPED { c"SNAPSHOT" } else { c"NOTES" })
     } else {
-        Gtk.show(ui.progress)
         Gtk.text(ui.count, ctext("${std.text.ascii_upper_str(s.record.section)}   $checked / $total"))
         animate_progress(mut ui.animation, checked.to_f64() / std.num.max(1, total).to_f64())
     }

@@ -25,20 +25,20 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         DisplayTest.copy(Gtk.clipboard(Gtk.atom(c"CLIPBOARD", 0)), ctext(wrapped), -1)
         assert import_guide(mut ui, mut s, clipboard_text(), Map.new())
         assert s.guide.title == "Druid"
-        assert ui.panes[s.section].checks.len() == 2
+        assert ui.panes[s.section].checks.is_empty()
+        assert Gtk.visible(ui.panes[s.section].counter) == 0
         assert select_row(ui, mut s, "Down")
         assert s.row == 1
         assert select_row(ui, mut s, "Return")
+        assert s.record.checked.is_empty()
+        s.record.checked.push("Notes/0/1")
         update_view(mut ui, s)
-        assert Gtk.checked(ui.panes[s.section].checks[1]) != 0
-        paint_motion(mut ui, 0.05)
-        assert progress_value(ui.animation) > 0.0 && progress_value(ui.animation) < 0.5
-        paint_motion(mut ui, 1.0)
-        assert progress_value(ui.animation) == 0.5
+        assert !done(s, 1) && Gtk.visible(ui.progress) == 0 && Gtk.visible(ui.check_hint) == 0
         assert !import_guide(mut ui, mut s, "bad", Map.new())
         assert s.saved.source == wrapped
         toggle_hud(mut ui, mut keys)
         assert Gtk.visible(ui.hud.window) != 0
+        assert Gtk.visible(ui.hud.progress) == 0 && Gtk.visible(ui.hud.check_hint) == 0
         let count: i32 = -1
         let order: i32 = 0
         let xid = X11.xid(X11.surface(ui.hud.window))
@@ -47,9 +47,18 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         assert count == 0
         toggle_hud(mut ui, mut keys)
         assert Gtk.visible(ui.hud.window) == 0
-        let multi = r#"<PathOfBuilding2><Build/><Skills><Skill><Gem nameSpec="Arc"/></Skill></Skills><Notes>Use Arc</Notes></PathOfBuilding2>"#
+        let multi = r#"<PathOfBuilding2><Build/><Skills><Skill><Gem nameSpec="Arc"/></Skill><Skill><Gem nameSpec="Spark"/></Skill></Skills><Notes>Use Arc</Notes></PathOfBuilding2>"#
         assert import_guide(mut ui, mut s, multi, Map.new())
         assert ui.panes.len() == 2
+        assert Gtk.visible(ui.progress) != 0 && Gtk.visible(ui.hud.progress) != 0
+        assert Gtk.visible(ui.check_hint) != 0 && Gtk.visible(ui.hud.check_hint) != 0
+        assert select_row(ui, mut s, "Return")
+        update_view(mut ui, s)
+        assert Gtk.checked(ui.panes[0].checks[0]) != 0
+        paint_motion(mut ui, 0.05)
+        assert progress_value(ui.animation) > 0.0 && progress_value(ui.animation) < 0.5
+        paint_motion(mut ui, 1.0)
+        assert progress_value(ui.animation) == 0.5
         Gtk.set_active(ui.panes[1].header, 1)
         assert select_row(ui, mut s, "")
         rebuild(mut ui, s)
