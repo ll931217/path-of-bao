@@ -230,7 +230,7 @@ priv fn run_desktop(path: str, hud: bool) -> u8
         std.sys.Stdio.eprintln("Cannot read Path of Bao state.json. The file has been left untouched.")
         return 1
     }
-    let s = Session { saved: move saved, tree: read_tree() }
+    let s = Session { saved: move saved, tree: read_tree(), gems: read_gem_book() }
     if s.saved.game.is_empty() { s.saved.game = detect_game_dir() }
     if !s.saved.source.is_empty() {
         let source = s.saved.source.clone()

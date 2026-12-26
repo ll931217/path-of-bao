@@ -56,9 +56,9 @@ priv fn native_class(root: std.json.Cursor) -> str fails { std.json.Bad } {
     role[0..end].clone()
 }
 
-priv fn native_section(root: std.json.Cursor, key: str, title: str, stage: str, names: Map<str, str>)
+priv fn native_section(root: std.json.Cursor, key: str, section_title: str, stage: str, names: Map<str, str>)
     -> Section fails { std.json.Bad, InvalidGuide } {
-    let section = Section { title: title.clone() }
+    let section = Section { title: section_title.clone() }
     let base = native_class(root)?
     let .Some(entries) = root.get_field(key)? else { return section }
     let rows: Vec<Row> = []

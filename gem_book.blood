@@ -1,0 +1,63 @@
+namespace bao
+
+@derive(std.Json)
+priv struct GemInfo {
+    pub name: str, pub tags: str = "", pub description: str = "", pub icon: str = "",
+}
+
+// The optional cache belongs to the session. Never persist artwork with a
+// character or request network resources while opening a build or hovering.
+@derive(std.Json)
+priv struct GemBook {
+    pub entries: Map<str, GemInfo> = Map.new(),
+    pub icons: Map<str, str> = Map.new(),
+}
+
+priv fn read_gem_book() -> GemBook needs { std.sys.Fs, std.sys.Env } {
+    std.json.decode<GemBook>(read_private(true, "gem-art-v1.json")) ?? GemBook {}
+}
+
+priv fn gem_info(book: GemBook, name: str, support: bool, scan: bool) -> GemInfo {
+    let key = if support { "s:${scan_label(name)}" } else { "a:${scan_label(name)}" }
+    if support && scan {
+        // Shared artwork identifies a family, never a specific tier or its stats.
+        for suffix in ["", "i", "ii", "iii"] {
+            if book.entries.lookup("$key$suffix") is .Some(entry) {
+                return GemInfo { name: name.clone(), icon: entry.icon.clone(), tags: "Support · Tier unknown" }
+            }
+        }
+    }
+    book.entries.get(key) ?? GemInfo { name: name.clone() }
+}
+
+priv fn gem_tip(info: GemInfo, gem: GemSlot, source: str, support: bool) -> str {
+    let kind = if support { "Support" } else { "Active skill" }
+    let status = match gem.mark {
+        "✓" => "   ✓ Matches build",
+        "+" => "   + Additional support",
+        _ => "",
+    }
+    let heading = tip_escape(short_text(info.name, 160))
+    let text = "<span foreground='#efd59e' size='large'><b>$heading</b></span>"
+    text.push("\n<span foreground='#b8a98d'>$source   ·   $kind$status</span>")
+    if !info.tags.is_empty() { text.push("\n${tip_escape(short_text(info.tags, 180))}") }
+    if !gem.detail.is_empty() && gem.detail != info.name {
+        text.push("\n\n${tip_escape(short_text(gem.detail, 420))}")
+    }
+    if !info.description.is_empty() {
+        text.push("\n\n<span foreground='#bdd4de'>${tip_escape(short_text(info.description, 640))}</span>")
+    }
+    text
+}
+
+test "gem tooltips isolate scanned tiers, active names and untrusted annotations" {
+    let book = GemBook {}
+    book.entries.insert("s:ragei", GemInfo { name: "Rage I", description: "Tier-specific", icon: "rage" })
+    let scan = gem_info(book, "Rage", true, true)
+    assert scan.name == "Rage" && scan.icon == "rage" && scan.description.is_empty()
+    assert gem_info(book, "Rage I", false, false).icon.is_empty()
+    let gem = GemSlot { name: "Rage I", mark: "✓", detail: "Rage I · Lv 1–13 — <b> &" }
+    let tip = gem_tip(gem_info(book, gem.name, true, false), gem, "EXPORT", true)
+    assert tip.contains("✓ Matches build") && tip.contains("Tier-specific")
+    assert tip.contains("Lv 1–13 — &lt;b&gt; &amp;")
+}
