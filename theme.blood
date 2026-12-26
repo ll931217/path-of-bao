@@ -40,6 +40,11 @@ window, button, label, entry, menuitem, treeview {
 .bao row:selected .skill-head { background: linear-gradient(to bottom, #504332, #30281e); }
 .bao .skill-name { font: bold 16px "DejaVu Serif", serif; color: #f3dfaf; text-shadow: 0 1px #000; }
 .bao .skill-level { color: #d8c39a; font-size: 13px; }
+.bao .skill-status { font-size: 12px; }
+.bao .skill-head button.resume { padding: 2px 6px; min-height: 18px; border-color: #887045; background: #211b13; }
+.bao .skill-head button.resume:hover { background: #493923; border-color: #d0ab68; }
+.bao .skill-head button.resume label { font-size: 12px; color: #f3dfaf; }
+.bao .skill-head switch:disabled { opacity: 0.4; }
 .bao .skill-head switch { background: #171410; border: 1px solid #746144; }
 .bao .skill-head switch:checked { background: #d3ae6b; }
 .bao .skill-head switch slider { background: #dbc59e; }

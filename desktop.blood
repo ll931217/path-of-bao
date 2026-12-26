@@ -94,10 +94,11 @@ priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk } 
             return true
         }
         for j in 0..p.checks.len() {
-            if (Gtk.checked(p.checks[j]) != 0) != p.marked[j] {
+            let reset = j < p.resets.len() && clicked(p.resets[j])
+            if reset || (Gtk.checked(p.checks[j]) != 0) != p.marked[j] {
                 if i != s.section { select_section(mut s, i) }
                 s.row = j
-                navigate(mut s, "Return")
+                navigate(mut s, if reset { "Auto" } else { "Return" })
                 return true
             }
         }

@@ -213,7 +213,7 @@ priv fn passive_hint(s: Session, row: Row, path: Route) -> str {
     hint
 }
 
-priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checked: u64) needs { Gtk, std.mem.Arena } {
+priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checked: u64, total: u64) needs { Gtk, std.mem.Arena } {
     let mark = if done(s, s.row) { "✓  " } else { "" }
     let row = stage.rows[s.row]
     let after = s.row + 1
@@ -221,6 +221,12 @@ priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checke
     if p.image != 0 { Gtk.destroy(p.image); p.image = 0 }
     Gtk.hide(p.map)
     let counter = "$after / ${stage.rows.len()}"
+    if s.record.section == "Skills" {
+        counter = "$checked / $total"
+        let state = skill_state(s.record, stage, s.stage, s.row)
+        if state == .Partial { mark = "Partial · " }
+        if state == .Inactive && !stage.links[s.row].extra { mark = "Outside level range · " }
+    }
     if s.record.section == "Passives" {
         mark = if path.checked[s.row] { "✓  " } else { "" }
         counter = "$checked / ${stage.rows.len() - path.starts}"
@@ -272,7 +278,7 @@ priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
         let n = refresh_pane(mut ui.panes[i], s, i)
         if i == s.section { checked = n }
     }
-    let total = ui.panes[s.section].marked.len() - ui.panes[s.section].tree.path.starts
+    let total = pane_total(ui.panes[s.section])
     let tracked = tracks_progress(s.record.section)
     for widget in [ui.progress, ui.hud.progress, ui.check_hint, ui.hud.check_hint] {
         if tracked { Gtk.show_one(widget) } else { Gtk.hide(widget) }
@@ -283,7 +289,7 @@ priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
         Gtk.text(ui.count, ctext("${std.text.ascii_upper_str(s.record.section)}   $checked / $total"))
         animate_progress(mut ui.animation, checked.to_f64() / std.num.max(1, total).to_f64())
     }
-    render_panel(mut ui.hud, s, s.guide.sections[s.section].stages[s.stage], ui.panes[s.section].tree.path, checked)
+    render_panel(mut ui.hud, s, s.guide.sections[s.section].stages[s.stage], ui.panes[s.section].tree.path, checked, total)
     if Gtk.visible(ui.hud.window) != 0 { reveal_hud(mut ui.animation) }
 }
 

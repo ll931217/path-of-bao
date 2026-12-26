@@ -121,7 +121,14 @@ priv fn skill_card(mut p: Pane, stage: Stage, i: u64, book: GemBook) needs { Gtk
         Gtk.add(header, badge)
     }
     if !snapshot && !stage.links[i].extra {
+        p.skill_labels.push(label(box, "", "skill-status", false))
+        let reset = styled(Gtk.toggle(c"AUTO"), c"resume")
+        Gtk.valign(reset, 3)
+        Gtk.tooltip(reset, c"Resume automatic tracking for this skill")
+        Gtk.add(header, reset)
+        p.resets.push(reset)
         let check = Gtk.switch_new()
+        Gtk.tooltip(check, c"Override automatic progress for this skill. Select AUTO to resume.")
         Gtk.valign(check, 3)
         Gtk.mnemonic(title, check)
         Gtk.add(header, check)
@@ -134,4 +141,23 @@ priv fn skill_card(mut p: Pane, stage: Stage, i: u64, book: GemBook) needs { Gtk
     }
     Gtk.add(p.list, card)
     Gtk.add_class(Gtk.style(Gtk.row(p.list, i.to_i32())), c"skill-row")
+}
+
+priv fn refresh_skill(mut p: Pane, record: Record, stage: Stage, i: u64) -> bool needs { Gtk, std.mem.Arena } {
+    let state = skill_state(record, stage, p.stage, i)
+    let id = "Skills/${p.stage}/$i"
+    let manual = state != .Inactive && (record.checked.contains(id) || record.unchecked_skills.contains(id))
+    if manual { Gtk.show_one(p.resets[i]) } else { Gtk.hide(p.resets[i]) }
+    Gtk.sensitive(p.checks[i], if state == .Inactive { 0 } else { 1 })
+    if state == .Inactive { p.inactive += 1 }
+    let text = if manual { if state == .Complete { "Manual · On" } else { "Manual · Off" } }
+        else if state == .Inactive { "Outside level range" }
+        else if state == .Missing { "Not detected" }
+        else {
+            let source = if stage.links[i].evidence == "EXPORT" { "Export" } else { "Scan" }
+            if state == .Partial { "Partial · $source" } else { "Complete · $source" }
+        }
+    let colour = if state == .Complete { "#a8d6a0" } else if state == .Partial { "#ffcc7a" } else { "#c3b8a6" }
+    Gtk.markup(p.skill_labels[i], ctext("<span foreground='$colour'>$text</span>"))
+    state == .Complete
 }
