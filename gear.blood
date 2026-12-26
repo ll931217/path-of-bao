@@ -26,7 +26,7 @@ priv fn add_loadout(mut s: Session) {
     for i in 0..s.guide.sections.len() {
         if s.guide.sections[i].title != "Skills" { continue }
         for j in 0..s.guide.sections[i].stages.len() {
-            skill_comparison(mut s.guide.sections[i].stages[j], s.saved)
+            skill_comparison(mut s.guide.sections[i].stages[j], s.saved, s.gems)
         }
         return
     }
