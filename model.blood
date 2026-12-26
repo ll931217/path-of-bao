@@ -1,11 +1,23 @@
 namespace bao
 
+// Bounds are inclusive. Zero means the planner did not specify that bound.
+@derive(std.Json, Copy)
+pub struct LevelRange { pub low: u64 = 0, pub high: u64 = 0 }
+
 @derive(std.Json)
 pub struct Row {
     pub title: str, pub detail: str = "", pub node: str = "", pub skill: str = "", pub supports: Vec<str> = [],
     // Active gem first, followed by each support in socket order. Legacy rows and scans can omit this.
     pub gem_details: Vec<str> = [],
+    pub ranges: Vec<LevelRange> = [],
 }
+
+priv fn level_applies(row: Row, index: u64, level: u64) -> bool {
+    if level == 0 || index >= row.ranges.len() { return true }
+    let bounds = row.ranges[index]
+    level >= bounds.low && (bounds.high == 0 || level <= bounds.high)
+}
+
 // Display-only comparisons live on the current guide, never in a saved scan.
 pub struct GemSlot { pub name: str, pub detail: str = "", pub mark: str = "" }
 pub struct LinkLine {

@@ -87,6 +87,25 @@ test "native planner string and object entries" {
     assert passives[1].detail == "Weapon set 2 · mana"
 }
 
+test "planner levels are inclusive and follow active and support gems in order" {
+    let data = """
+        {"name":"Levels","skills":[{"id":"Arc","level_interval":[4,13],
+        "support_skills":["Chain",{"id":"Rage","level_interval":[10,0]},{"id":"Cold","level_interval":[0,7]}]}]}
+        """
+    let guide = load_guide(data, Map.new()) ?? Guide {}
+    let row = guide.sections[0].stages[0].rows[0]
+    assert row.ranges.len() == 4 && row.title == "Arc · Lv 4–13"
+    assert level_applies(row, 0, 0) && !level_applies(row, 0, 3)
+    assert level_applies(row, 0, 4) && level_applies(row, 0, 13) && !level_applies(row, 0, 14)
+    assert level_applies(row, 1, 5) && level_applies(row, 1, 100)
+    assert !level_applies(row, 2, 9) && level_applies(row, 2, 10) && level_applies(row, 2, 100)
+    assert level_applies(row, 3, 7) && !level_applies(row, 3, 8)
+    let old = std.json.decode<Row>(r#"{"title":"Arc · Lv 90–100","supports":["Chain"]}"#)?
+    assert old.ranges.is_empty() && level_applies(old, 0, 5) && level_applies(old, 1, 5)
+    assert load_guide(data.replace("[4,13]", "[13,4]"), Map.new()).is_none()
+    assert load_guide(data.replace("[10,0]", "[-1,5]"), Map.new()).is_none()
+}
+
 test "native planner annotations keep their text without nested display tags" {
     let data = """
         {"name":"Smith","skills":[{"id":"SkillGemShieldWall","additional_text":"<s>{Use <b>{Guard}}",

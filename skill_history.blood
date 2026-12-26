@@ -1,0 +1,47 @@
+namespace bao
+
+// Keep the last frame in scans for change notifications. Automatic checks
+// also need skills scrolled off screen, but must never pool sockets across
+// frames or across two copies of the same active skill.
+priv fn recent_skills(saved: Saved) -> Vec<Row> {
+    let who = saved.character
+    if saved.skill_history.lookup(who) is .Some(rows) { return rows.clone() }
+    // Older saves have no ordering between the two sources.
+    if saved.loadouts.contains(who) { return [] }
+    saved.scans.get(who) ?? []
+}
+
+priv fn record_skills(mut saved: Saved, rows: Vec<Row>, book: GemBook) {
+    let recent = recent_skills(saved)
+    let updated: Vec<Row> = []
+    let seen = Set.new<str>()
+    for row in rows {
+        if row.detail == "Support gem" { continue }
+        let _ = seen.insert(skill_key(row, book))
+        updated.push(row.clone())
+    }
+    for old in recent {
+        if old.detail == "Support gem" || seen.contains(skill_key(old, book)) { continue }
+        updated.push(old.clone())
+    }
+    saved.skill_history.insert(saved.character.clone(), move updated)
+    saved.scans.insert(saved.character.clone(), rows.clone())
+}
+
+test "skill observations replace whole groups, keep offscreen rows and isolate characters" {
+    let saved = Saved { character: "Storm" }
+    let book = GemBook {}
+    let arc = Row { title: "Arc", supports: ["Chain"] }
+    saved.scans.insert("Storm", [arc.clone()])
+    record_skills(mut saved, [Row { title: "Spark" }, Row { title: "Chain", detail: "Support gem" }], book)
+    assert recent_skills(saved).len() == 2 && recent_skills(saved)[1].supports[0] == "Chain"
+    saved = std.json.decode<Saved>(std.json.encode(saved))?
+    let swap = Row { title: "Arc", supports: ["Rage"] }
+    record_skills(mut saved, [swap.clone()], book)
+    assert recent_skills(saved)[0].supports == ["Rage"] && recent_skills(saved).len() == 2
+    assert saved.scans.get("Storm")?.len() == 1
+    record_skills(mut saved, [arc.clone(), swap.clone()], book)
+    assert recent_skills(saved).len() == 3
+    saved.character = "Other"
+    assert recent_skills(saved).is_empty()
+}

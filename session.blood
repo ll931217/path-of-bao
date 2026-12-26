@@ -6,6 +6,7 @@ pub struct Record {
     pub section: str = "",
     pub positions: Map<str, u64> = Map.new(),
     pub checked: Vec<str> = [],
+    pub unchecked_skills: Vec<str> = [],
     pub scan_added: Vec<str> = [],
 }
 
@@ -26,6 +27,8 @@ pub struct Saved {
     pub library: Map<str, str> = Map.new(),
     pub loadouts: Map<str, Loadout> = Map.new(),
     pub scans: Map<str, Vec<Row>> = Map.new(),
+    // One latest observation per visible skill group since the last full export.
+    pub skill_history: Map<str, Vec<Row>> = Map.new(),
     pub link: GearLink = GearLink {},
     pub guides: Map<str, Record> = Map.new(),
 }
