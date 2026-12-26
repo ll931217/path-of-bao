@@ -40,6 +40,7 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         DisplayTest.copy(Gtk.clipboard(Gtk.atom(c"CLIPBOARD", 0)), ctext(wrapped), -1)
         assert import_guide(mut ui, mut s, clipboard_text(), Map.new())
         assert s.guide.title == "Druid"
+        assert ui.notes.box == 0 && Gtk.visible(ui.notes.button) == 0
         assert ui.panes[s.section].checks.is_empty()
         assert Gtk.visible(ui.panes[s.section].counter) == 0
         assert select_row(ui, mut s, "Down")
@@ -65,6 +66,9 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         let multi = r#"<PathOfBuilding2><Build/><Skills><Skill><Gem nameSpec="Arc"/></Skill><Skill><Gem nameSpec="Spark"/></Skill></Skills><Notes>Use Arc</Notes></PathOfBuilding2>"#
         assert import_guide(mut ui, mut s, multi, Map.new())
         assert ui.panes.len() == 2
+        assert Gtk.visible(ui.notes.button) != 0 && Gtk.visible(ui.notes.box) == 0
+        assert select_row(ui, mut s, "Right") && s.section == 0
+        assert select_row(ui, mut s, "Left") && s.section == 0
         assert Gtk.visible(ui.progress) != 0 && Gtk.visible(ui.hud.progress) != 0
         assert Gtk.visible(ui.check_hint) != 0 && Gtk.visible(ui.hud.check_hint) != 0
         assert select_row(ui, mut s, "Return")
@@ -74,6 +78,9 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         assert progress_value(ui.animation) > 0.0 && progress_value(ui.animation) < 0.5
         paint_motion(mut ui, 1.0)
         assert progress_value(ui.animation) == 0.5
+        Gtk.set_active(ui.notes.button, 1)
+        assert !select_row(ui, mut s, "")
+        assert Gtk.visible(ui.notes.box) != 0 && s.section == 0 && done(s, 0)
         Gtk.set_active(ui.panes[1].header, 1)
         assert select_row(ui, mut s, "")
         rebuild(mut ui, s)
@@ -84,9 +91,15 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         paint_motion(mut ui, 1.0)
         assert ui.selection.x == 1.0
         ui.animation.reduced = true
-        Gtk.set_active(ui.panes[0].header, 1)
+        // Reopening a guide that last focused Notes must make that selection visible.
+        remember(mut s)
+        Gtk.set_active(ui.notes.button, 0)
+        assert import_guide(mut ui, mut s, multi, Map.new())
+        assert s.section == 1 && Gtk.visible(ui.notes.box) != 0
+        Gtk.set_active(ui.notes.button, 0)
         assert select_row(ui, mut s, "")
         rebuild(mut ui, s)
+        assert Gtk.visible(ui.notes.box) == 0 && s.section == 0 && done(s, 0)
         assert ui.selection.x == 0.0
         // The same three panels stay on screen when a different one takes HUD focus.
         let combined = r#"{"name":"Bear","ascendancy":"Druid2","skills":["Slam"],"inventory_slots":[{"inventory_id":"Boots"}],"passives":["end","first"]}"#
@@ -95,6 +108,7 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         s.tree.insert("end", TreePoint { id: "end", links: ["first"], x: 235.0 })
         assert import_guide(mut ui, mut s, combined, Map.new())
         assert ui.panes.len() == 3
+        assert Gtk.visible(ui.notes.button) == 0 && ui.notes.box == 0
         let sheet = ui.sheet
         assert Gtk.visible(ui.panes[0].list) != 0 && Gtk.visible(ui.panes[1].list) != 0
         assert Gtk.visible(ui.panes[2].tree.canvas) != 0 && ui.panes[2].tree.path.next == 1
@@ -113,19 +127,36 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         rebuild(mut ui, s)
         update_view(mut ui, s)
         assert done(s, 0) && Gtk.visible(ui.hud.map) == 0
-        // Each pair of neighbors has a native handle. Rebuilding the widget tree
-        // restores separate sizes for the two column pairs and both row dividers.
+        // The Notes divider spans the whole board, independent of the row splitters.
         let extra = Stage { title: "Details", rows: [Row { title: "Details" }] }
         s.guide.sections.push(Section { title: "Notes", stages: [extra.clone()] })
         s.guide.sections.push(Section { title: "Other", stages: [move extra] })
         rebuild(mut ui, s)
         update_view(mut ui, s)
-        let sizes = [("columns/0", 335i32), ("columns/2", 380i32), ("rows/0", 170i32), ("rows/1", 285i32)]
+        assert ui.sheet == ui.splitters.get("notes")?
+        assert select_row(ui, mut s, "Right") && s.section == 2
+        assert select_row(ui, mut s, "Right") && s.section == 4
+        assert select_row(ui, mut s, "Left") && s.section == 2
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        Gtk.set_active(ui.notes.button, 1)
+        assert !select_row(ui, mut s, "")
+        assert select_row(ui, mut s, "Right") && s.section == 3
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        Gtk.set_active(ui.notes.button, 0)
+        assert select_row(ui, mut s, "") && s.section == 2
+        rebuild(mut ui, s)
+        update_view(mut ui, s)
+        Gtk.set_active(ui.notes.button, 1)
+        assert !select_row(ui, mut s, "")
+        let sizes = [("columns/0", 335i32), ("notes", 650i32), ("rows/0", 170i32), ("rows/1", 285i32)]
         assert ui.splitters.len() == sizes.len()
         for (key, pixels) in sizes { Gtk.set_divider(ui.splitters.get(key)?, pixels) }
         clear_board(mut ui)
         rebuild(mut ui, s)
         update_view(mut ui, s)
+        assert Gtk.visible(ui.notes.box) != 0
         for (key, pixels) in sizes { assert Gtk.divider(ui.splitters.get(key)?) == pixels }
         // Exercise profile switching on the same display and key grab.
         let tmp = std.r#test.TempDir.with_prefix("bao-picker")?

@@ -8,7 +8,7 @@ priv struct Panel {
 priv struct Manager {
     window: u64, hud: Panel, picker: Picker, paste: u64, open: u64, folder: u64, install: u64, toggle: u64,
     title: u64, board: u64, sheet: u64 = 0, count: u64, progress: u64, check_hint: u64, game: u64,
-    status: u64, guide: u64, empty: u64, panes: Vec<Pane> = [],
+    status: u64, guide: u64, empty: u64, notes: NotesPanel, panes: Vec<Pane> = [],
     splitters: Map<str, u64> = Map.new(), sizes: Map<str, i32> = Map.new(),
     animation: Animation = Animation {}, selection: motion.Value = motion.rest(0.0)
 }
@@ -161,6 +161,9 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Gtk.pack(head, title, 1, 1, 0)
     let count = styled(Gtk.label(c""), c"counter")
     Gtk.add(head, count)
+    let notes = NotesPanel { button: Gtk.toggle(c"SHOW NOTES") }
+    Gtk.tooltip(notes.button, c"Show or hide the build author's notes")
+    Gtk.add(head, notes.button)
     let progress = Gtk.progress()
     Gtk.add(guide, progress)
     let scroll = Gtk.scroll(0, 0)
@@ -185,7 +188,7 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Gtk.show(window)
     Gtk.hide(guide)
     Gtk.sensitive(toggle, 0)
-    Manager { window, picker, hud: panel(), paste, open, folder, install, toggle, title, board, count, progress, check_hint, game, status, guide, empty }
+    Manager { window, picker, hud: panel(), paste, open, folder, install, toggle, title, board, count, progress, check_hint, game, status, guide, empty, notes }
 }
 
 priv fn passive_hint(s: Session, row: Row, path: Route) -> str {

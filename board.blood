@@ -6,6 +6,17 @@ priv struct Pane {
     skill_labels: Vec<u64> = [], resets: Vec<u64> = [], inactive: u64 = 0,
 }
 
+@derive(Copy)
+priv struct NotesPanel {
+    button: u64, box: u64 = 0, previous: u64 = 0,
+}
+
+priv fn display_notes(notes: NotesPanel) needs { Gtk } {
+    let open = Gtk.active(notes.button) != 0
+    if open { Gtk.show_one(notes.box) } else { Gtk.hide(notes.box) }
+    Gtk.button_text(notes.button, if open { c"HIDE NOTES" } else { c"SHOW NOTES" })
+}
+
 priv fn pane_total(p: Pane) -> u64 { p.marked.len() - p.tree.path.starts - p.inactive }
 
 priv fn clear_board(mut ui: Manager) needs { Gtk } {
@@ -17,6 +28,7 @@ priv fn clear_board(mut ui: Manager) needs { Gtk } {
     ui.splitters = Map.new()
     if ui.sheet != 0 { Gtk.destroy(ui.sheet) }
     ui.sheet = 0
+    ui.notes.box = 0
     ui.panes.clear()
 }
 
@@ -123,23 +135,39 @@ priv fn rebuild(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
         clear_board(mut ui)
         let groups: Vec<u64> = [0, 0, 0]
         for i in 0..sections.len() {
-            let k = band(sections[i].title)
             let box = Gtk.box_new(1, 7)
             ui.panes.push(pane(box, sections[i], pane_stage(s, i), s.gems))
+            if sections[i].title == "Notes" && sections.len() > 1 {
+                ui.notes.box = box
+                continue
+            }
+            let k = band(sections[i].title)
             groups[k] = split(mut ui, groups[k], box, 0, "columns/$k")
         }
         let sheet: u64 = 0
         for k in [2u64, 1u64, 0u64] {
             sheet = split(mut ui, groups[k], sheet, 1, "rows/$k")
         }
-        ui.sheet = sheet
-        Gtk.pack(ui.board, sheet, 1, 1, 0)
+        ui.sheet = split(mut ui, sheet, ui.notes.box, 0, "notes")
+        Gtk.pack(ui.board, ui.sheet, 1, 1, 0)
         ui.selection = motion.rest(s.section.to_f32())
         Gtk.show(ui.guide)
+        if ui.notes.box == 0 {
+            Gtk.hide(ui.notes.button)
+            Gtk.set_active(ui.notes.button, 0)
+        } else {
+            // A saved HUD selection must never point at a collapsed pane.
+            if s.record.section == "Notes" {
+                ui.notes.previous = if s.section == 0 { 1 } else { 0 }
+                Gtk.set_active(ui.notes.button, 1)
+            }
+            display_notes(ui.notes)
+        }
         for i in 0..sections.len() {
             if sections[i].stages.len() == 1 { Gtk.hide(ui.panes[i].stages) }
         }
     }
+    if s.record.section != "Notes" { ui.notes.previous = s.section }
     if ui.animation.reduced { ui.selection = motion.rest(s.section.to_f32()) }
     else { motion.retarget(mut ui.selection, s.section.to_f32()) }
     reveal_section(mut ui.animation)

@@ -74,11 +74,23 @@ priv fn toggle_hud(mut ui: Manager, mut keys: Hotkeys) needs { Gtk, X11 } {
 }
 
 priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk } {
+    if ui.notes.box != 0 && Gtk.active(ui.notes.button) != Gtk.visible(ui.notes.box) {
+        display_notes(ui.notes)
+        if Gtk.visible(ui.notes.box) == 0 && s.record.section == "Notes" {
+            select_section(mut s, ui.notes.previous)
+            return true
+        }
+    }
+    let hidden_notes = ui.notes.box != 0 && Gtk.visible(ui.notes.box) == 0
     if !key.is_empty() {
         navigate(mut s, key)
+        if hidden_notes && (key == "Left" || key == "Right") && s.record.section == "Notes" {
+            navigate(mut s, key)
+        }
         return true
     }
     for i in 0..ui.panes.len() {
+        if hidden_notes && s.guide.sections[i].title == "Notes" { continue }
         let p = ui.panes[i]
         if p.tree.canvas != 0 && tree_input(p.tree, mut s, i) { return true }
         let active = Gtk.active(p.header) != 0

@@ -40,7 +40,9 @@ A fresh level-up or death notice for a saved character switches to their build. 
 
 ## Following a passive tree
 
-Skills, Gear and Passives share one page. Click a section heading or a row to focus it in the compact HUD. Each section has its own stage selector when multiple stages exist. Drag the dividers between columns and rows to resize the panes, including Notes. Divider positions survive stage and build changes until you quit.
+Skills, Gear and Passives share one page. Click a section heading or a row to focus it in the compact HUD. Each section has its own stage selector when multiple stages exist. Drag the dividers to resize the panes. Divider positions survive stage and build changes until you quit.
+
+Choose **Show Notes** beside the build title to read the author's notes in a resizable panel on the right. **Hide Notes** gives the full width back to the guide. HUD shortcuts skip Notes while the panel is closed. A notes-only guide opens full width.
 
 - A red ring marks the next reachable point. Red nodes are already taken and white nodes are planned. Scroll over the map to zoom around the pointer or use **−** and **+**. Drag the background to pan. **Center** returns to your selection and **Overview** fits the route on screen. Click a planned node to inspect it, **Next** to return to the recommendation, or **Ascendancy** to inspect a separate ascendancy point.
 - Spend the point in game and leave the tree open. The overlay updates when the client confirms the allocation. For manual tracking, click **Mark taken** or press **Ctrl+Alt+Enter** with Passives focused in the HUD. To correct a manual check, select the node and choose **Undo**, or toggle it in **List**.
