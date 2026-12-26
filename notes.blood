@@ -1,0 +1,56 @@
+namespace bao
+
+priv fn note_color(channels: str) -> Option<str> {
+    let parts = channels.split(",")
+    if parts.len() != 3 { return .None }
+    let rgb: Vec<u8> = []
+    for part in parts {
+        let value = std.num.parse_u64(part.trim()) ?? return .None
+        if value > 255 { return .None }
+        rgb.push(value.to_u8())
+    }
+    .Some(std.enc.hex_str(rgb))
+}
+
+// Planner descriptions wrap the whole list in <s>{...}. Only emit our own
+// spans. Unknown tags, malformed colors and ordinary prose stay literal.
+priv fn note_markup(text: str) -> str {
+    let body = if text.starts_with("<s>{") && text.ends_with("}") {
+        text[4..text.len() - 1].clone()
+    } else { text.clone() }
+    body = body.replace("\r\n", "\n").replace("\n- ", "\n• ")
+    if body.starts_with("- ") { body = "• ${body[2..body.len()]}" }
+
+    let result = ""
+    let plain: u64 = 0
+    let cursor: u64 = 0
+    while cursor < body.len() {
+        let start = body.find_from("<rgb(", cursor) ?? break
+        cursor = start + 5
+        // Bound the lookahead even on repeated incomplete tags.
+        let limit = body.floor_char_boundary(std.num.min(body.len(), cursor + 32))
+        let width = body[cursor..limit].find(")>{") ?? continue
+        let .Some(color) = note_color(body[cursor..cursor + width]) else { continue }
+        let name = cursor + width + 3
+        let end = body.find_from("}", name) ?? break
+        result.push(tip_escape(body[plain..start].clone()))
+        result.push("<span foreground='#$color'>${tip_escape(body[name..end].clone())}</span>")
+        cursor = end + 1
+        plain = cursor
+    }
+    result.push(tip_escape(body[plain..body.len()].clone()))
+    result
+}
+
+test "planner notes render skill colors, bullets and escaped text" {
+    let text = "<s>{- <rgb(27, 162, 155)>{Shield Wall} & <rgb(0,0,255)>{火<焰>}\r\n- Guard\n\nSolo self-found.}"
+    let expected = "• <span foreground='#1ba29b'>Shield Wall</span> &amp; <span foreground='#0000ff'>火&lt;焰&gt;</span>"
+    assert note_markup(text) == "$expected\n• Guard\n\nSolo self-found."
+}
+
+test "unrecognized note formatting cannot inject Pango markup or discard prose" {
+    for text in ["<b>Use & keep</b>", "<rgb(1,2,256)>{bad}", "<rgb(1,2)>{bad}", "<rgb(1,2,3)>{open",
+                 "<s>{open", "A - B {literal} 中文", "<rgb(分<rgb(分<rgb(分<rgb(分<rgb(分"] {
+        assert note_markup(text) == tip_escape(text)
+    }
+}

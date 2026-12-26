@@ -54,7 +54,8 @@ priv fn pane(box: u64, section: Section, stage: u64) -> Pane needs { Gtk, std.me
     for i in 0..rows.len() {
         let row = rows[i]
         if section.title == "Notes" {
-            let _ = label(list, row.detail, "", true)
+            let note = label(list, "", "", true)
+            Gtk.markup(note, ctext(note_markup(row.detail)))
             continue
         }
         let line = Gtk.box_new(0, 8)

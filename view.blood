@@ -253,7 +253,8 @@ priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checke
         for link in stage.links[s.row].lines { lines.push("${link.source}   ${link.text}") }
         detail = std.text.join(lines, "\n")
     }
-    Gtk.text(p.detail, ctext(detail))
+    if s.record.section == "Notes" { Gtk.markup(p.detail, ctext(note_markup(detail))) }
+    else { Gtk.text(p.detail, ctext(detail)) }
     Gtk.show(p.detail)
     let minimum: i32 = 0
     let natural: i32 = 0
