@@ -47,6 +47,79 @@ priv fn passive_id(tree: Map<str, TreePoint>, key: str) -> str {
     key.clone()
 }
 
+// An old check may itself be stranded beyond a gap. Only extend the known
+// path through checks connected to a start, inherited point or linked export.
+priv fn passive_anchors(tree: Map<str, TreePoint>, path: Route) -> Set<str> {
+    let connected = Set.new<str>()
+    let pending: Vec<str> = []
+    for id in path.lit.keys_view() {
+        if !path.plan.contains(id) { pending.push(id.clone()) }
+    }
+    while !pending.is_empty() {
+        let id = pending.pop() ?? break
+        let .Some(node) = tree.lookup(id) else { continue }
+        if node.ascendancy || !connected.insert(move id) { continue }
+        for link in node.links {
+            if path.lit.contains(link) && !connected.contains(link) { pending.push(link.clone()) }
+        }
+    }
+    connected
+}
+
+// Search backwards by distance. In partial guides without a reachable
+// start or export, fall back to the nearest checked point.
+priv fn passive_gap(tree: Map<str, TreePoint>, path: Route, target: str) -> Vec<u64> {
+    let .Some(point) = tree.lookup(target) else { return [] }
+    if point.ascendancy { return [] }
+    let connected = passive_anchors(tree, path)
+    if connected.contains(target) { return [] }
+    let toward = Map.new<str, str>()
+    toward.insert(target.clone(), target.clone())
+    let layer: Vec<str> = [target.clone()]
+    let anchor = ""
+    let fallback = ""
+    while !layer.is_empty() && anchor.is_empty() {
+        let next = Map.new<str, str>()
+        let checked = ""
+        for id in layer {
+            let .Some(node) = tree.lookup(id) else { continue }
+            for link in node.links {
+                if toward.contains(link) { continue }
+                if connected.contains(link) {
+                    if !anchor.is_empty() && anchor != id { return [] }
+                    anchor = id.clone()
+                    continue
+                }
+                if !path.plan.contains(link) { continue }
+                let .Some(other) = tree.lookup(link) else { continue }
+                if other.ascendancy { continue }
+                if path.lit.contains(link) && fallback.is_empty() {
+                    if checked.is_empty() { checked = id.clone() }
+                    else if checked != id { checked = target.clone() }
+                }
+                // Two equal-length routes to the same node make the chain ambiguous.
+                let parent = if next.contains(link) { "" } else { id.clone() }
+                next.insert(link.clone(), move parent)
+            }
+        }
+        if fallback.is_empty() { fallback = move checked }
+        layer.clear()
+        for link in next.keys_view() {
+            toward.insert(link.clone(), next.get(link) ?? return [])
+            layer.push(link.clone())
+        }
+    }
+    if anchor.is_empty() { anchor = move fallback }
+    let gap: Vec<u64> = []
+    while anchor != target {
+        if anchor.is_empty() { return [] }
+        let index = path.plan.get(anchor) ?? return []
+        if !path.checked[index] { gap.push(index) }
+        anchor = toward.get(anchor) ?? return []
+    }
+    gap
+}
+
 // Resolve .build string IDs and PoB hashes through the same graph. Do not
 // infer a match from a display name or the guide's suggested next point.
 priv fn apply_passives(mut s: Session, changes: Vec<PassiveChange>, pending: bool) -> bool {
@@ -63,25 +136,47 @@ priv fn apply_passives(mut s: Session, changes: Vec<PassiveChange>, pending: boo
         let row = rows[i]
         if row.node.is_empty() { continue }
         let id = passive_id(s.tree, row.node)
+        if row.detail.starts_with("Refund") { let _ = path.plan.remove(id) }
         if targets.contains(id) || path.locked[i] || row.detail.starts_with("Reassign") || row.detail.contains("Weapon set ") {
             let _ = ambiguous.insert(move id)
         } else { targets.insert(move id, i) }
+    }
+    for id in ambiguous.items_view() {
+        let index = path.plan.remove(id) ?? continue
+        if !path.locked[index] { let _ = path.lit.remove(id) }
     }
     let changed = false
     for change in changes {
         let id = passive_id(s.tree, change.id)
         if ambiguous.contains(id) { continue }
         let index = targets.get(id) ?? continue
-        let checked = change.taken != rows[index].detail.starts_with("Refund")
+        let refund = rows[index].detail.starts_with("Refund")
+        let checked = change.taken != refund
         let key = "Passives/$stage/$index"
+        let filled = false
+        if !refund && change.taken {
+            for j in passive_gap(s.tree, path, id) {
+                s.record.checked.push("Passives/$stage/$j")
+                path.checked[j] = true
+                path.lit.insert(passive_id(s.tree, rows[j].node), true)
+                filled = true
+            }
+            path.lit.insert(id.clone(), true)
+            path.plan.insert(id.clone(), index)
+        } else if !refund {
+            // A later notice in the same poll must not infer a refunded point.
+            let _ = path.lit.remove(id)
+            let _ = path.plan.remove(id)
+        }
         // Undo scan must never erase an allocation subsequently confirmed by the game.
         if s.record.scan_added.contains(key) {
             s.record.scan_added = s.record.scan_added.filter { k => k != key }
             changed = true
         }
-        if s.record.checked.contains(key) == checked { continue }
+        if path.checked[index] == checked && !filled { continue }
+        if path.checked[index] { s.record.checked = s.record.checked.filter { k => k != key } }
         if checked { s.record.checked.push(move key) }
-        else { s.record.checked = s.record.checked.filter { k => k != key } }
+        path.checked[index] = checked
         changed = true
     }
     if !changed { return false }

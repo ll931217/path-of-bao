@@ -52,6 +52,8 @@ Skills, Gear and Passives share one page. Click a section heading or a row to fo
 2. Allocate or refund points in PoE2 as usual. Path of Bao reads fresh success messages from `Client.txt`, matches their IDs to the active stage and saves the checks for this character and build. The HUD and manager focus Passives and show the next reachable point. This also works with the HUD hidden or the tree zoomed in. No screenshot or extra keypress is needed.
 3. If a point is missing, check **Game folder** and the English client log path above. Use **List** to correct individual entries or scan the tree for points spent before tracking began. **Undo scan** preserves checks later confirmed by the log.
 
+When the log confirms a later point, Path of Bao checks missing regular passives along the shortest planned path back to your connected tree. If two paths are equally short, it leaves the gap for you to review in **List**. You can correct inferred checks there if you took a different route.
+
 Tracking skips historical messages, unresolved logins, off-plan points and ambiguous matches. A confirmed refund clears a regular check or completes a planned **Refund** step. Check weapon sets, reassignments, inherited points and linked exports separately. For numeric PoB nodes, run `path-of-bao --fetch-tree` and restart if the tree data is missing.
 
 ### Scan allocated passives
