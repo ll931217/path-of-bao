@@ -10,6 +10,7 @@ pub struct Row {
     // Active gem first, followed by each support in socket order. Legacy rows and scans can omit this.
     pub gem_details: Vec<str> = [],
     pub ranges: Vec<LevelRange> = [],
+    pub sockets_unseen: bool = false,
 }
 
 priv fn level_applies(row: Row, index: u64, level: u64) -> bool {

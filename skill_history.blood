@@ -15,14 +15,31 @@ priv fn record_skills(mut saved: Saved, rows: Vec<Row>, book: GemBook) {
     let recent = recent_skills(saved)
     let updated: Vec<Row> = []
     let seen = Set.new<str>()
+    let hidden: Vec<Row> = []
     for row in rows {
         if row.detail == "Support gem" { continue }
+        if row.sockets_unseen {
+            hidden.push(row.clone())
+            continue
+        }
         let _ = seen.insert(skill_key(row, book))
         updated.push(row.clone())
     }
     for old in recent {
         if old.detail == "Support gem" || seen.contains(skill_key(old, book)) { continue }
         updated.push(old.clone())
+    }
+    // A title alone can establish a new skill, but cannot disprove its links.
+    if !hidden.is_empty() {
+        for row in updated { let _ = seen.insert(skill_key(row, book)) }
+        if saved.loadouts.lookup(saved.character) is .Some(loadout) {
+            for row in loadout.rows {
+                if !row.skill.is_empty() { let _ = seen.insert(skill_key(row, book)) }
+            }
+        }
+        for row in hidden {
+            if seen.insert(skill_key(row, book)) { updated.push(row.clone()) }
+        }
     }
     saved.skill_history.insert(saved.character.clone(), move updated)
     saved.scans.insert(saved.character.clone(), rows.clone())
@@ -43,5 +60,24 @@ test "skill observations replace whole groups, keep offscreen rows and isolate c
     record_skills(mut saved, [arc.clone(), swap.clone()], book)
     assert recent_skills(saved).len() == 3
     saved.character = "Other"
+    assert recent_skills(saved).is_empty()
+}
+
+test "scrolling past the socket crop keeps known links until the sockets return" {
+    let saved = Saved { character: "A" }
+    let book = GemBook {}
+    let clipped = scan_panel_rows([SkillHeading { title: "Arc", y: 935 }], [], [])
+    let visible = scan_panel_rows([SkillHeading { title: "Arc", y: 850 }], [], [])
+    record_skills(mut saved, clipped, book)
+    assert recent_skills(saved)[0].title == "Arc" && changed_panel(saved, visible)
+    record_skills(mut saved, [Row { title: "Arc", supports: ["Chain"] }], book)
+    record_skills(mut saved, clipped, book)
+    assert recent_skills(saved)[0].supports == ["Chain"]
+    record_skills(mut saved, visible, book)
+    assert recent_skills(saved)[0].supports.is_empty()
+    let export = Row { title: "Arc", skill: "Arc", supports: ["Chain"] }
+    let snap = Snapshot { name: "A", gems: Loadout { label: "Export", rows: [export] } }
+    let _ = apply_snapshot(mut saved, GearLink {}, move snap)
+    record_skills(mut saved, clipped, book)
     assert recent_skills(saved).is_empty()
 }

@@ -148,8 +148,12 @@ priv fn read_panel(frame: u64, saved: Saved, target: ScanTarget) -> Reading need
     let tooltip = if target == .Manual || target == .SkillClick {
         recognize_region(api, frame, Region { x: 650, y: 28, w: 1700, h: 1550, threshold: 134 }, 11)
     } else { "" }
-    let icons = if skills.is_empty() { [] } else { support_icons(support_pixels(frame), support_prints()) }
+    let pixels = if skills.is_empty() { [] } else { support_pixels(frame) }
+    let icons = if pixels.is_empty() { [] } else { support_icons(pixels, support_prints()) }
     let rows = scan_panel_rows(skills, icons, scan_rows(catalog, "", tooltip))
+    if pixels.is_empty() {
+        for row in mut rows { if row.detail == "Skill" { row.sockets_unseen = true } }
+    }
     if rows.is_empty() { return Reading { error: "No match. Show the tree start, Character or Skills." } }
     Reading { rows: move rows }
 }

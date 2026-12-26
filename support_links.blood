@@ -52,11 +52,16 @@ priv fn socket_owner(skills: Vec<SkillHeading>, y: i32) -> Option<u64> {
 
 priv fn scan_panel_rows(skills: Vec<SkillHeading>, icons: Vec<SocketGem>, tooltips: Vec<Row>) -> Vec<Row> {
     let rows: Vec<Row> = []
-    for skill in skills { rows.push(Row { title: skill.title.clone(), detail: "Skill" }) }
+    for skill in skills {
+        // A visible title can sit above sockets below the 1000px crop.
+        let clipped = skill.y + 67 >= 980
+        rows.push(Row { title: skill.title.clone(), detail: "Skill", sockets_unseen: clipped })
+    }
     let seen = Set.new<str>()
     for icon in icons {
         let _ = seen.insert(icon.title.clone())
         if socket_owner(skills, icon.y) is .Some(i) {
+            rows[i].sockets_unseen = false
             rows[i].supports.push(icon.title.clone())
         } else {
             rows.push(Row { title: icon.title.clone(), detail: "Support gem" })

@@ -55,7 +55,7 @@ priv fn changed_panel(saved: Saved, rows: Vec<Row>) -> bool {
     let matched = Set.new<u64>()
     for row in rows {
         let seen = for i in 0..old.len() {
-            if matched.contains(i) { continue }
+            if matched.contains(i) || old[i].sockets_unseen != row.sockets_unseen { continue }
             if old[i].title == row.title && old[i].detail == row.detail && old[i].supports == row.supports {
                 let _ = matched.insert(i)
                 break true
