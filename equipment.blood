@@ -15,6 +15,14 @@ priv fn equipment_slot(title: str) -> str {
             "ring" | "ring1" | "ringl" => "Ring 1",
             "ring2" | "ringr" => "Ring 2",
             "ring3" => "Ring 3",
+            "flask1" | "lifeflasks" => "Flask 1",
+            "flask2" | "manaflasks" => "Flask 2",
+            "charm1" | "trinket1" | "charms" => "Charm 1",
+            "charm2" | "trinket2" => "Charm 2",
+            "charm3" | "trinket3" => "Charm 3",
+            "charm4" => "Charm 4",
+            "charm5" => "Charm 5",
+            "charm6" => "Charm 6",
             "weapon" | "weapon1" | "mainhand" => "Weapon 1",
             "offhand" | "offhand1" => "Weapon 2",
             "weapon2" | "weapon1swap" => "Weapon 1 Swap",
@@ -68,6 +76,7 @@ priv fn item_stat(text: str) -> Option<ItemStat> {
         let end = line.find("}") ?? return .None
         line = line[end + 1..line.len()].trim()
     }
+    if line.starts_with("adds ") { return added_damage(line) }
     if line.contains(".") || line.contains("/") || line.contains("<") || line.contains("−") { return .None }
     let start: u64 = 0
     while start < line.len() && (line.byte(start) < '0' || line.byte(start) > '9') { start += 1 }
@@ -92,6 +101,8 @@ priv fn item_stat(text: str) -> Option<ItemStat> {
         "strength" | "tostrength" => "Strength",
         "dexterity" | "todexterity" => "Dexterity",
         "intelligence" | "tointelligence" => "Intelligence",
+        "increasedrarityofitemsfound" => "Rarity %",
+        "increasedamountrecovered" => "Amount Recovered %",
         "movementspeed" | "increasedmovementspeed" => "Movement Speed %",
         "attackspeed" | "increasedattackspeed" => "Attack Speed %",
         "castspeed" | "increasedcastspeed" => "Cast Speed %",
@@ -154,7 +165,7 @@ priv fn assess_item(row: Row, text: str) -> Assessment {
     let stats = item_stats(text)
     let first = true
     for raw in face.detail.lines() {
-        let line = raw.trim()
+        let line = wanted_line(raw)
         if line.is_empty() || line == "--------" { continue }
         if first && !row.unique_item && (face.rarity == "RARE" || face.rarity == "UNIQUE") {
             first = false
@@ -176,7 +187,7 @@ priv fn assess_item(row: Row, text: str) -> Assessment {
             assess_line(mut result, line, met)
         } else {
             // Unstructured instructions require review unless the exact line is present.
-            assess_line(mut result, line, text.lines().contains(line))
+            assess_line(mut result, line, text.lines().contains(line) || matches_base(line, text))
         }
     }
     result
@@ -247,7 +258,13 @@ priv fn compare_item(s: Session, text: str) -> str {
     let view = weapon_view(s, rows)
     if slot.starts_with("Weapon ") && view.selected == 2 { slot.push(" Swap") }
     let slots: Vec<str> = [slot.clone()]
-    if slot == "Ring 1" { slots.push("Ring 2") }
+    if slot == "Ring 1" {
+        slots.push("Ring 2")
+        if !worn_item(s, "Ring 3").is_empty() { slots.push("Ring 3") }
+    }
+    if slot == "Charm 1" {
+        for i in 2..=6 { if i <= 3 || !worn_item(s, "Charm $i").is_empty() { slots.push("Charm $i") } }
+    }
     let output = short_text(item_name(candidate), 70)
     for target in slots {
         let old = worn_item(s, target)

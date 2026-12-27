@@ -80,6 +80,8 @@ priv fn native_section(root: std.json.Cursor, key: str, section_title: str, stag
             rows.push(move row)
         } else if key == "inventory_slots" {
             let unique = field_text(entry, "unique_name")?
+            let column = if entry.get_field("slot_x")? is .Some(x) { x.as_u64()? } else { 0 }
+            let id = planner_slot(id, column)
             let weapon_set: u64 = match scan_label(id) {
                 "weapon1" | "offhand1" => 1,
                 "weapon2" | "offhand2" => 2,

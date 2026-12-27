@@ -4,6 +4,10 @@ namespace bao
 // catalogs. Use totals where available, e.g. implicit + explicit resistance.
 priv fn trade_id(name: str) -> str {
     match name {
+        "Rarity %" => "explicit.stat_3917489142",
+        "Physical to Attacks" => "explicit.stat_3032590688",
+        "Added Physical" => "explicit.stat_1940865751",
+        "Amount Recovered %" => "explicit.stat_700317374",
         "Life" => "pseudo.pseudo_total_life",
         "Mana" => "pseudo.pseudo_total_mana",
         "Strength" => "pseudo.pseudo_total_strength",
@@ -36,7 +40,9 @@ priv fn trade_category(row: Row) -> str {
         }
         return if slot.starts_with("Weapon 1") { "weapon" } else { "" }
     }
+    if slot.starts_with("Charm ") { return "flask.charm" }
     match slot {
+        "Flask 1" => "flask.life", "Flask 2" => "flask.mana",
         "Helmet" => "armour.helmet",
         "Body Armour" => "armour.chest",
         "Boots" => "armour.boots",
@@ -95,12 +101,12 @@ priv fn trade_plan(s: Session, row: Row) -> TradePlan {
     if s.saved.profiles.lookup(s.saved.character) is .Some(profile) { plan.level = profile.level }
     let count: u64 = 0
     for raw in face.detail.lines() {
-        let line = raw.trim()
+        let line = wanted_line(raw)
         if line.is_empty() || line == "--------" || line == "Rune: None" { continue }
         if count >= 64 { plan.skipped.push("Remaining lines"); break }
         count += 1
         if line.len() <= 1024 && (!line.contains(":") || line.starts_with("{")) && item_stat(line) is .Some(stat) && stat.amount > 0 {
-            let numeric = for ch in line.chars() { if ch >= '0' && ch <= '9' { break true } } else { false }
+            let numeric = line.contains("#") || for ch in line.chars() { if ch >= '0' && ch <= '9' { break true } } else { false }
             if numeric && !trade_id(stat.name).is_empty() {
                 let amount = std.num.max(plan.required.get(stat.name) ?? 0, stat.amount.to_u64())
                 plan.required.insert(stat.name.clone(), amount)
