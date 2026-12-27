@@ -34,20 +34,20 @@ priv fn stat_label(key: str) -> str {
         "EnergyShield" => "Energy shield", "SpiritUnreserved" => "Free spirit", "TotalEHP" => "Effective life",
         "CombinedDPS" => "Combined DPS", "FullDPS" => "Full DPS", "TotalDPS" => "Total DPS",
         "Str" => "Strength", "Dex" => "Dexterity", "Int" => "Intelligence",
-        _ => key.replace("ResistOverCap", " overcap %").replace("Resist", " res %"),
+        "ReqStr" => "Required Str", "ReqDex" => "Required Dex", "ReqInt" => "Required Int",
+        _ => key.replace("ResistOverCap", " overcap %").replace("ResistTotal", " total %").replace("ResistMax", " cap %").replace("Resist", " res %"),
     }
 }
 
-priv fn stat_summary(current: Map<str, str>, goal: Map<str, str>) -> str {
-    let lines: Vec<str> = []
-    for key in stat_keys() {
-        if !current.contains(key) && !goal.contains(key) { continue }
-        let actual = current.get(key) ?? "—"
-        let target = goal.get(key) ?? "—"
-        lines.push("${stat_label(key)}   $actual   /   $target")
-    }
-    if lines.is_empty() { return "Link a PoB character export containing PlayerStat values." }
-    std.text.join(lines, "\n")
+priv fn stat_value(values: Map<str, str>, key: str) -> str {
+    let text = values.get(key) ?? return "—"
+    let parts = text.split(".")
+    if parts.len() != 2 || parts[1].len() <= 2 || text.contains("e") || text.contains("E") { return text }
+    let number = std.num.parse_f64(text) ?? return "—"
+    if !(number >= -1000000000000.0 && number <= 1000000000000.0) { return "—" }
+    let rounded = (std.f64.abs(number) * 10.0 + 0.5).to_u64()
+    let sign = if number < 0.0 { "-" } else { "" }
+    "$sign${rounded / 10}.${rounded % 10}"
 }
 
 test "guide targets and linked player stats remain separate and missing is not zero" {
@@ -55,6 +55,6 @@ test "guide targets and linked player stats remain separate and missing is not z
     let guide = pob_guide(source, Map.new())?
     let .Some(snap) = pob_snapshot(source.replace("200", "100"), "Hero") else { assert false; return }
     assert guide.stats.len() == 2 && snap.gems.stats.get("ColdResist")? == "-10"
-    assert stat_summary(snap.gems.stats, guide.stats).contains("Life   100   /   200")
-    assert stat_summary(Map.new(), guide.stats).contains("Life   —   /   200")
+    assert stat_value(snap.gems.stats, "Life") == "100" && stat_value(guide.stats, "Life") == "200"
+    assert stat_value(Map.new(), "Life") == "—"
 }

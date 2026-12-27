@@ -1,8 +1,31 @@
 namespace bao
 
+@derive(Copy)
+priv struct StatRow { line: u64, current: u64, target: u64 }
+
+priv fn stat_row(parent: u64, title: str, heading: bool) -> StatRow needs { Gtk, std.mem.Arena } {
+    let line = Gtk.box_new(0, 4)
+    Gtk.add(parent, line)
+    let name = label(line, title, if heading { "cue" } else { "muted" }, false)
+    Gtk.tooltip(name, ctext(title))
+    Gtk.pack(line, Gtk.box_new(0, 0), 1, 1, 0)
+    let actual = styled(Gtk.label(if heading { c"CURRENT" } else { c"" }), c"number")
+    let goal = styled(Gtk.label(if heading { c"GUIDE" } else { c"" }), c"number")
+    for value in [actual, goal] {
+        Gtk.align(value, 1.0)
+        Gtk.width(value, 8)
+        Gtk.chars(value, 8)
+        Gtk.ellipsis(value, 3)
+        Gtk.add(line, value)
+    }
+    Gtk.width(name, 14)
+    Gtk.chars(name, 14)
+    StatRow { line, current: actual, target: goal }
+}
+
 priv struct Dashboard {
     simulation: Simulation = Simulation {}, simulate: u64, output: u64,
-    toggle: u64, box: u64, steps: u64, upcoming: u64, source: u64, stats: u64, compare: u64, result: u64,
+    toggle: u64, box: u64, steps: u64, upcoming: u64, source: u64, stats: Vec<StatRow>, compare: u64, result: u64,
 }
 
 priv fn dashboard(head: u64, parent: u64) -> Dashboard needs { Gtk, std.mem.Arena } {
@@ -14,7 +37,7 @@ priv fn dashboard(head: u64, parent: u64) -> Dashboard needs { Gtk, std.mem.Aren
     Gtk.policy(scroll, 2, 1)
     Gtk.explicit_show(scroll, 1)
     Gtk.add(parent, scroll)
-    let box = styled(Gtk.box_new(1, 9), c"focus")
+    let box = styled(Gtk.box_new(1, 9), c"overview")
     Gtk.add(scroll, box)
     let _ = label(box, "NEXT STEPS", "cue", false)
     let steps = label(box, "", "", true)
@@ -26,9 +49,10 @@ priv fn dashboard(head: u64, parent: u64) -> Dashboard needs { Gtk, std.mem.Aren
     let simulate = Gtk.toggle(c"SIMULATE IN POB2")
     Gtk.add(box, simulate)
     let output = label(box, "", "", true)
-    let _ = label(box, "CHARACTER   /   GUIDE", "cue", false)
+    let _ = stat_row(box, "STATS", true)
     let source = label(box, "", "muted", true)
-    let stats = label(box, "", "", true)
+    let stats: Vec<StatRow> = []
+    for key in stat_keys() { stats.push(stat_row(box, stat_label(key), false)) }
     Gtk.show(box)
     Dashboard { simulate, output, toggle, box: scroll, steps, upcoming, source, stats, compare, result }
 }
@@ -40,7 +64,24 @@ priv fn render_report(panel: Dashboard, s: Session) needs { Gtk, std.mem.Arena }
         else { std.text.join(report.next_steps, "\n\n") }
     Gtk.text(panel.steps, ctext(steps))
     Gtk.text(panel.upcoming, ctext(std.text.join(report.upcoming, "\n")))
-    Gtk.text(panel.source, ctext("${report.source}\nPoB saved configuration · — unavailable"))
-    Gtk.text(panel.stats, ctext(stat_summary(report.stats, report.targets)))
+    let keys = stat_keys()
+    for i in 0..keys.len() {
+        let row = panel.stats[i]
+        let key = keys[i]
+        if !report.stats.contains(key) && !report.targets.contains(key) { Gtk.hide(row.line); continue }
+        Gtk.show_one(row.line)
+        Gtk.text(row.current, ctext(stat_value(report.stats, key)))
+        Gtk.text(row.target, ctext(stat_value(report.targets, key)))
+        Gtk.tooltip(row.current, ctext(report.stats.get(key) ?? "Unavailable"))
+        Gtk.tooltip(row.target, ctext(report.targets.get(key) ?? "Unavailable"))
+        let style = Gtk.style(row.current)
+        let actual = std.num.parse_f64(report.stats.get(key) ?? "") ?? 0.0
+        let target = std.num.parse_f64(report.targets.get(key) ?? "") ?? 0.0
+        if report.stats.contains(key) && report.targets.contains(key) && actual < target && !key.starts_with("Req") {
+            Gtk.add_class(style, c"error")
+        } else { Gtk.remove_class(style, c"error") }
+    }
+    let hint = if report.stats.is_empty() { "Link a PoB export for character stats." } else { "Saved PoB values · — unavailable" }
+    Gtk.text(panel.source, ctext("${report.source}\n$hint"))
     Gtk.show_one(panel.box)
 }

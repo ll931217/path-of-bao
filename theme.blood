@@ -24,6 +24,13 @@ window, button, label, entry, menuitem, treeview {
 }
 .bao .counter { color: @ink; letter-spacing: 0.6px; }
 .bao .muted, .hud .muted, .bao .status, .bao .game { color: @muted; font-size: 14px; }
+.bao .overview { padding: 12px 10px; background: @surface; border-left: 1px solid @edge; }
+.bao .overview label { font-size: 13px; }
+.bao .overview .number { font: bold 13px "DejaVu Sans Mono", monospace; }
+.bao .overview .muted { font-size: 12px; }
+.bao .skill-card > .skill-status { padding: 6px 11px 0; color: #e3bf7b; }
+.bao .skill-card > button.resume { margin: 0 9px 8px; padding: 3px 7px; min-height: 18px; }
+.bao .skill-card > button.resume label { font-size: 12px; }
 .bao .error { color: #ff667c; }
 .bao list row.skill-row { padding: 4px 6px 5px 1px; border: 0; }
 .bao list row.skill-row:selected { background: transparent; }
