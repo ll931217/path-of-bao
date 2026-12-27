@@ -1,0 +1,145 @@
+namespace bao
+
+// The manager and read-only clients use the same evidence and manual overrides.
+@derive(std.Json)
+priv struct Report {
+    build: str, level: u64, source: str = "No linked export", class_name: str = "",
+    stats: Map<str, str> = Map.new(), targets: Map<str, str> = Map.new(),
+    next_steps: Vec<str> = [], upcoming: Vec<str> = [], skills: Vec<str> = [], gear: Vec<str> = [],
+    passives: Vec<str> = [],
+}
+
+priv fn gear_report(mut result: Report, s: Session, stage: Stage, index: u64) {
+    let view = weapon_view(s, stage.rows)
+    let weakest = ""
+    let best: u64 = 0
+    for j in 0..stage.rows.len() {
+        let row = stage.rows[j]
+        if !gear_visible(s.saved, view, row) || !gear_active(s.saved, row) { continue }
+        let fit = gear_assessment(s, row)
+        let name = if fit.equipped.is_empty() { "unconfirmed" } else { fit.equipped.clone() }
+        let state = if gear_done(s, stage, index, j) { "✓" } else { "○" }
+        let status = "$state ${row.title} · $name · ${fit.matched}/${fit.total}"
+        if result.gear.len() < 64 { result.gear.push(short_text(combine(status, "\n", fit.details), 640)) }
+        if state == "✓" || fit.total == 0 { continue }
+        let ratio = 1000 * fit.missing.len() / fit.total
+        if ratio > best {
+            best = ratio
+            let need = fit.missing.get_cloned(0) ?? "Check equipment"
+            weakest = "Review ${row.title} · $need"
+        }
+    }
+    if !weakest.is_empty() { result.next_steps.push(short_text(weakest, 160)) }
+}
+
+priv fn skill_report(mut result: Report, s: Session, stage: Stage, index: u64) {
+    let first = ""
+    let partial = ""
+    for j in 0..stage.links.len() {
+        let link = stage.links[j]
+        let state = skill_state(s.record, stage, index, j)
+        if state == .Inactive { continue }
+        let title = stage.rows[j].title
+        let mark = if state == .Complete { "✓" } else { "○" }
+        if result.skills.len() < 64 { result.skills.push(short_text("$mark $title · ${link.evidence} ${link.text}", 500)) }
+        if state == .Missing && first.is_empty() { first = "Check $title in Skills" }
+        if state != .Partial || !partial.is_empty() { continue }
+        for gem in link.gems {
+            if gem.mark.is_empty() { partial = "Confirm ${gem.name} on $title"; break }
+        }
+    }
+    if !partial.is_empty() { result.next_steps.push(short_text(partial, 160)) }
+    if !first.is_empty() { result.next_steps.push(short_text(first, 160)) }
+}
+
+priv fn build_report(s: Session) -> Report {
+    let profile = s.saved.profiles.get(s.saved.character) ?? Character {}
+    let result = Report { build: short_text(s.guide.title, 180), level: profile.level,
+        class_name: profile.role.clone(), targets: s.guide.stats.clone() }
+    if s.saved.loadouts.lookup(s.saved.character) is .Some(loadout) {
+        result.source = loadout.label.clone()
+        if loadout.modified > 0 {
+            let time = std.time.format_rfc3339(std.time.Timestamp { ns: loadout.modified })
+            result.source.push(" · ${time[0..16]} UTC")
+        }
+        result.stats = loadout.stats.clone()
+    }
+    if (std.num.parse_f64(result.stats.get("SpiritUnreserved") ?? "") ?? 0.0) < 0.0 {
+        result.next_steps.push("Review reservations · negative free Spirit")
+    }
+    for key in ["FireResist", "ColdResist", "LightningResist", "ChaosResist", "Str", "Dex", "Int"] {
+        let current = std.num.parse_f64(result.stats.get(key) ?? continue) ?? continue
+        let target = std.num.parse_f64(result.targets.get(key) ?? continue) ?? continue
+        if current < target { result.next_steps.push("Below guide · ${stat_label(key)}  $current / $target") }
+    }
+    for i in 0..s.guide.sections.len() {
+        let section = s.guide.sections[i]
+        let index = pane_stage(s, i)
+        let stage = section.stages[index]
+        if section.title == "Passives" {
+            let path = route(s, i, index)
+            for (next, title) in [(path.next, "Next point"), (path.ascend, "Ascendancy")] {
+                if next < 0 { continue }
+                result.next_steps.push("$title · ${short_text(stage.rows[next.to_u64()].title, 120)}")
+            }
+            for id in preview_next(s.tree, path, stage.rows, false, 10) {
+                let row = path.plan.get(id) ?? continue
+                result.passives.push(short_text(stage.rows[row].title, 120))
+            }
+            for j in 0..stage.rows.len() {
+                if !path.checked[j] && stage.rows[j].detail.starts_with("Refund") {
+                    result.next_steps.push("Review refund · ${short_text(stage.rows[j].title, 120)}")
+                    break
+                }
+            }
+        }
+        if section.title == "Skills" { skill_report(mut result, s, stage, index) }
+        if section.title == "Gear" { gear_report(mut result, s, stage, index) }
+        if section.title == "Notes" { continue }
+        let soonest: u64 = 101
+        let hint = ""
+        for item in section.stages {
+            let low = milestone(item.title, 100)
+            if low > profile.level && low < soonest { soonest = low; hint = item.title.clone() }
+        }
+        for row in stage.rows {
+            for k in 0..row.ranges.len() {
+                let low = row.ranges[k].low
+                if low <= profile.level || low >= soonest { continue }
+                soonest = low
+                hint = if k == 0 { row.title.clone() } else { row.supports.get_cloned(k - 1) ?? row.title.clone() }
+            }
+        }
+        if soonest <= 100 && profile.level > 0 {
+            result.upcoming.push("Lv $soonest · ${section.title} · ${short_text(hint, 100)}")
+        }
+    }
+    result
+}
+
+priv fn print_report() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let .Some(saved) = load_saved() else { return 1 }
+    let name = saved.character.clone()
+    let selected = (saved.profiles.get(name) ?? Character {}).selected
+    let s = Session { saved: move saved, tree: read_tree(), gems: read_gem_book() }
+    if !switch_guide(mut s, name, selected, tree_names()) || s.guide.sections.is_empty() {
+        std.sys.Stdio.eprintln("Select and save a character or guide in Path of Bao first.")
+        return 1
+    }
+    let report = std.json.encode(build_report(s))
+    std.sys.Stdio.write_out("$report\n") ?? return 1
+    0
+}
+
+test "next steps respect level, equipment progress, manual overrides and future skills" {
+    let text = r#"{"name":"Guide","skills":["Arc",{"id":"Spark","level_interval":[15,30]}],"inventory_slots":[{"inventory_id":"Boots","additional_text":"Movement Speed"}]}"#
+    let s = Session { saved: Saved { character: "Hero" } }
+    s.saved.profiles.insert("Hero", Character { level: 10 })
+    activate(mut s, native_guide(text, Map.new())?, text)
+    let report = build_report(s)
+    assert report.upcoming.len() == 1 && report.upcoming[0].contains("Spark")
+    assert report.next_steps.len() == 2
+    s.record.checked = ["Gear/0/0", "Skills/0/0"]
+    assert build_report(s).next_steps.is_empty()
+    assert !std.json.encode(report).contains("Hero")
+}

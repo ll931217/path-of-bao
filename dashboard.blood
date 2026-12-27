@@ -1,0 +1,43 @@
+namespace bao
+
+@derive(Copy)
+priv struct Dashboard {
+    toggle: u64, box: u64, steps: u64, upcoming: u64, source: u64, stats: u64, compare: u64, result: u64,
+}
+
+priv fn dashboard(head: u64, parent: u64) -> Dashboard needs { Gtk, std.mem.Arena } {
+    let toggle = Gtk.toggle(c"OVERVIEW")
+    Gtk.tooltip(toggle, c"Next steps and character statistics")
+    Gtk.add(head, toggle)
+    let scroll = Gtk.scroll(0, 0)
+    Gtk.request(scroll, 295, -1)
+    Gtk.policy(scroll, 2, 1)
+    Gtk.explicit_show(scroll, 1)
+    Gtk.add(parent, scroll)
+    let box = styled(Gtk.box_new(1, 9), c"focus")
+    Gtk.add(scroll, box)
+    let _ = label(box, "NEXT STEPS", "cue", false)
+    let steps = label(box, "", "", true)
+    let upcoming = label(box, "", "muted", true)
+    Gtk.add(box, Gtk.separator(0))
+    let compare = Gtk.toggle(c"COMPARE COPIED ITEM")
+    Gtk.add(box, compare)
+    let result = label(box, "", "", true)
+    let _ = label(box, "CHARACTER   /   GUIDE", "cue", false)
+    let source = label(box, "", "muted", true)
+    let stats = label(box, "", "", true)
+    Gtk.show(box)
+    Dashboard { toggle, box: scroll, steps, upcoming, source, stats, compare, result }
+}
+
+priv fn render_report(panel: Dashboard, s: Session) needs { Gtk, std.mem.Arena } {
+    if Gtk.active(panel.toggle) == 0 { Gtk.hide(panel.box); return }
+    let report = build_report(s)
+    let steps = if report.next_steps.is_empty() { "No outstanding recommendations from current evidence." }
+        else { std.text.join(report.next_steps, "\n\n") }
+    Gtk.text(panel.steps, ctext(steps))
+    Gtk.text(panel.upcoming, ctext(std.text.join(report.upcoming, "\n")))
+    Gtk.text(panel.source, ctext("${report.source}\nPoB saved configuration · — unavailable"))
+    Gtk.text(panel.stats, ctext(stat_summary(report.stats, report.targets)))
+    Gtk.show_one(panel.box)
+}

@@ -207,6 +207,14 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
         if key == "b" { message(ui, c"Import a guide first.", true) }
         return
     }
+    if Gtk.active(ui.overview.toggle) != Gtk.visible(ui.overview.box) { render_report(ui.overview, s) }
+    if clicked(ui.overview.compare) {
+        let comparison = compare_item(s, clipboard_text())
+        if Gtk.visible(ui.window) != 0 {
+            Gtk.text(ui.overview.result, ctext(if comparison.is_empty() { "Copy an English equipment item first." } else { comparison.clone() }))
+        }
+        return
+    }
     if clicked(ui.toggle) || key == "b" {
         if ui.picker.pending > 0 { update_view(mut ui, s) }
         toggle_hud(mut ui, mut keys)

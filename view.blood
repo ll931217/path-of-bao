@@ -6,6 +6,7 @@ priv struct Panel {
 }
 
 priv struct Manager {
+    overview: Dashboard,
     comparing_until: i64 = 0,
     window: u64, hud: Panel, picker: Picker, paste: u64, open: u64, folder: u64, install: u64, toggle: u64,
     title: u64, board: u64, sheet: u64 = 0, count: u64, progress: u64, check_hint: u64, game: u64,
@@ -171,7 +172,10 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Gtk.policy(scroll, 2, 1)
     let board = Gtk.box_new(1, 0)
     Gtk.add(scroll, board)
-    Gtk.pack(guide, scroll, 1, 1, 0)
+    let columns = Gtk.box_new(0, 12)
+    Gtk.pack(guide, columns, 1, 1, 0)
+    Gtk.pack(columns, scroll, 1, 1, 0)
+    let overview = dashboard(head, columns)
     let check_hint = legend(guide, false)
     Gtk.add(body, Gtk.separator(0))
     let files = Gtk.box_new(0, 12)
@@ -189,7 +193,7 @@ priv fn manager() -> Manager needs { Gtk, std.mem.Arena } {
     Gtk.show(window)
     Gtk.hide(guide)
     Gtk.sensitive(toggle, 0)
-    Manager { window, picker, hud: panel(), paste, open, folder, install, toggle, title, board, count, progress, check_hint, game, status, guide, empty, notes }
+    Manager { window, overview, picker, hud: panel(), paste, open, folder, install, toggle, title, board, count, progress, check_hint, game, status, guide, empty, notes }
 }
 
 priv fn passive_hint(s: Session, row: Row, path: Route) -> str {
@@ -294,6 +298,8 @@ priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checke
 }
 
 priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
+    Gtk.text(ui.overview.result, c"")
+    render_report(ui.overview, s)
     ui.comparing_until = 0
     ui.picker.pending = -1
     let checked: u64 = 0
