@@ -92,16 +92,21 @@ priv fn scan_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map
         return
     }
     defer { X11.unref(frame) }
+    let height = Ocr.h(frame)
+    let (x, y) = if manual || click { hover_position(expected, height) } else { (0i32, 0i32) }
     if manual || target == .Passives {
         if scan_passives(frame, mut ui, mut s) || !manual { return }
     }
     let width = Ocr.w(frame)
-    let height = Ocr.h(frame)
     if click && (width != keys.panels.skills.width || height != keys.panels.skills.height) {
         keys.panels.skills = SkillWatch {}
         return
     }
-    let result = read_panel(frame, s.saved, target)
+    if click || ui.picker.needs_identity || s.sockets.character != s.saved.character ||
+        s.sockets.guide != s.digest || !s.saved.skill_history.contains(s.saved.character) {
+        s.sockets = SocketMemory { character: s.saved.character.clone(), guide: s.digest.clone() }
+    }
+    let result = read_panel(frame, s.saved, target, mut s.sockets, x, y)
     if (target == .Skills || manual || click) && !ui.picker.needs_identity && !s.saved.character.is_empty() {
         if visible_skill(result.rows) {
             keys.panels.game = true

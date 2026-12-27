@@ -47,7 +47,7 @@ priv fn socket_rows(rgb: [u8]) -> Vec<Socket> {
     sockets
 }
 
-priv struct SocketGem { title: str, y: i32 }
+priv struct SocketGem { title: str, y: i32, x: i32 = 0 }
 
 // socket_rows visits columns left to right. Preserve every occurrence until
 // we know which skill owns it, including repeated support names.
@@ -69,7 +69,7 @@ priv fn support_icons(rgb: [u8], book: Vec<SupportPrint>) -> Vec<SocketGem> {
         }
         if samples.is_empty() { continue }
         let name = icon_match(book, samples)
-        if !name.is_empty() && !name.contains("|") { gems.push(SocketGem { title: move name, y: socket.y }) }
+        if !name.is_empty() { gems.push(SocketGem { title: move name, x: socket.x, y: socket.y }) }
     }
     gems
 }

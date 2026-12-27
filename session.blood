@@ -37,6 +37,7 @@ pub struct Session {
     pub saved: Saved,
     priv tree: Map<str, TreePoint> = Map.new(),
     priv gems: GemBook = GemBook {},
+    priv sockets: SocketMemory = SocketMemory {},
     priv pending_save: bool = false,
     pub guide: Guide = Guide {},
     pub digest: str = "",

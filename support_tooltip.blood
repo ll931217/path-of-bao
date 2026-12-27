@@ -1,0 +1,118 @@
+namespace bao
+
+// A tooltip can cover the heading above its socket. Keep only hashes and
+// labels from the preceding readable panel, never the captured artwork.
+priv struct SocketProof { skill: str, support: str }
+priv struct SocketMemory {
+    character: str = "", guide: str = "",
+    links: Map<str, SocketProof> = Map.new(),
+}
+
+// Include the active emblem and socket position. A matching support icon
+// elsewhere on the panel must never inherit a previous tooltip.
+priv fn socket_stamp(rgb: [u8], icon: SocketGem) -> str {
+    let active = support_code(rgb, 135.0, icon.y.to_f64(), 1.0, 0.0)
+    if active.energy < 112 * 112 * 25 { return "" }
+    let hash = std.enc.hex_32(std.crypto.sha256(active.values))
+    "${icon.x}/${icon.y}/$hash/${icon.title}"
+}
+
+priv fn tooltip_name(icon: SocketGem, tips: Vec<Row>, x: i32, y: i32) -> str {
+    let dx = icon.x - x
+    let dy = icon.y - y
+    if dx * dx + dy * dy > 20 * 20 || tips.len() != 1 { return "" }
+    for name in icon.title.split("|") {
+        if name == tips[0].title { return name.clone() }
+    }
+    ""
+}
+
+priv fn resolve_icons(mut memory: SocketMemory, mut skills: Vec<SkillHeading>, rgb: [u8],
+    icons: Vec<SocketGem>, tips: Vec<Row>, x: i32, y: i32) -> Vec<SocketGem> {
+    let resolved: Vec<SocketGem> = []
+    if rgb.is_empty() { return resolved }
+    let next = Map.new<str, SocketProof>()
+    for icon in icons {
+        if !icon.title.contains("|") {
+            resolved.push(icon.clone())
+            continue
+        }
+        let stamp = socket_stamp(rgb, icon)
+        let prior = memory.links.lookup(stamp)
+        let name = tooltip_name(icon, tips, x, y)
+        let owner = socket_owner(skills, icon.y)
+        if owner.is_none() && !name.is_empty() && prior is .Some(old) {
+            // The same active emblem is still visible below the tooltip.
+            // Don't override conflicting headings or add a repeated title.
+            let clear = true
+            for skill in skills {
+                let gap = icon.y - skill.y
+                if skill.title == old.skill || (gap >= 51 && gap <= 83) { clear = false }
+            }
+            if clear {
+                skills.push(SkillHeading { title: old.skill.clone(), y: icon.y - 67 })
+                owner = .Some(skills.len() - 1)
+            }
+        }
+        let .Some(i) = owner else { continue }
+        let skill = skills[i].title
+        let copies: u64 = 0
+        for heading in skills { if heading.title == skill { copies += 1 } }
+        if !stamp.is_empty() && copies == 1 {
+            if name.is_empty() && prior is .Some(old) && old.skill == skill {
+                name = old.support.clone()
+            }
+            next.insert(stamp.clone(), SocketProof { skill: skill.clone(), support: name.clone() })
+        }
+        if !name.is_empty() { resolved.push(SocketGem { title: move name, x: icon.x, y: icon.y }) }
+    }
+    memory.links = move next
+    resolved
+}
+
+priv fn hover_position(window: u64, height: i32) -> (i32, i32) needs { X11 } {
+    let display = X11.display()
+    let root: u64 = 0
+    let child: u64 = 0
+    let rx: i32 = 0
+    let ry: i32 = 0
+    let x: i32 = 0
+    let y: i32 = 0
+    let mask: u32 = 0
+    X11.trap(display)
+    let ok = X11.pointer(X11.xdisplay(display), window, mut root, mut child, mut rx, mut ry, mut x, mut y, mut mask)
+    if X11.untrap(display) != 0 || ok == 0 || height < 600 { return (0, 0) }
+    (x * 1200 / height, y * 1200 / height)
+}
+
+test "shared artwork needs an exact hovered tooltip and an unchanged skill and socket" {
+    let rgb = Vec.with_capacity<u8>(1920000)
+    for _ in 0..1000 {
+        for col in 0..640 {
+            let light: u8 = if col < 135 { 200 } else { 30 }
+            for _ in 0..3 { rgb.push(light) }
+        }
+    }
+    let memory = SocketMemory {}
+    let icon = SocketGem { title: "Frantic Rapid Attacks|Rapid Attacks", x: 237, y: 629 }
+    let tip = Row { title: "Rapid Attacks", detail: "Support gem" }
+    let skills: Vec<SkillHeading> = [SkillHeading { title: "Rolling Slam", y: 562 }]
+    assert resolve_icons(mut memory, mut skills, rgb, [icon.clone()], [], 237, 629).is_empty()
+    assert resolve_icons(mut memory, mut skills, rgb, [icon.clone()], [tip.clone()], 327, 629).is_empty()
+    assert resolve_icons(mut memory, mut skills, rgb, [icon.clone()], [Row { title: "Other" }], 237, 629).is_empty()
+    skills.clear()
+    let result = resolve_icons(mut memory, mut skills, rgb, [icon.clone()], [tip.clone()], 237, 629)
+    assert result.len() == 1 && result[0].title == "Rapid Attacks"
+    assert skills.len() == 1 && skills[0].title == "Rolling Slam"
+    assert resolve_icons(mut memory, mut skills, [], [], [], 0, 0).is_empty()
+    assert resolve_icons(mut memory, mut skills, rgb, [icon.clone()], [], 0, 0).len() == 1
+    let moved = icon.clone()
+    moved.x = 327
+    assert resolve_icons(mut memory, mut skills, rgb, [moved], [], 0, 0).is_empty()
+    assert resolve_icons(mut memory, mut skills, rgb, [icon.clone()], [tip.clone()], 237, 629).len() == 1
+    skills[0].title = "Boneshatter"
+    assert resolve_icons(mut memory, mut skills, rgb, [icon.clone()], [], 0, 0).is_empty()
+    assert resolve_icons(mut memory, mut skills, rgb, [icon.clone()], [tip.clone()], 237, 629).len() == 1
+    assert resolve_icons(mut memory, mut skills, rgb, [], [], 0, 0).is_empty()
+    assert resolve_icons(mut memory, mut skills, rgb, [icon], [], 0, 0).is_empty()
+}

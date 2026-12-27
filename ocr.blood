@@ -131,7 +131,8 @@ priv fn visible_skill(rows: Vec<Row>) -> bool {
 
 priv struct Reading { name: str = "", rows: Vec<Row> = [], error: str = "" }
 
-priv fn read_panel(frame: u64, saved: Saved, target: ScanTarget) -> Reading needs { X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env } {
+priv fn read_panel(frame: u64, saved: Saved, target: ScanTarget, mut memory: SocketMemory,
+    x: i32, y: i32) -> Reading needs { X11, Ocr, std.Unsafe, std.sys.Fs, std.sys.Env } {
     let api = Ocr.create()
     if api == 0 { return Reading { error: "Cannot start Tesseract." } }
     defer { Ocr.delete(api) }
@@ -145,12 +146,21 @@ priv fn read_panel(frame: u64, saved: Saved, target: ScanTarget) -> Reading need
     let catalog = std.json.decode<Map<str, Row>>(read_private(true, GEM_FILE)) ?? Map.new()
     if catalog.is_empty() { return Reading { error: "Run path-of-bao --fetch-gems to scan skills." } }
     let skills = skill_lines(catalog, recognize_region(api, frame, SKILL_REGION, 11))
-    let tooltip = if target == .Manual || target == .SkillClick {
-        recognize_region(api, frame, Region { x: 650, y: 28, w: 1700, h: 1550, threshold: 134 }, 11)
-    } else { "" }
+    let tips: Vec<Row> = []
+    if target == .Manual || target == .SkillClick {
+        // In the first support columns the tooltip is flush with the left
+        // edge, directly over the skill title. Exclude the ornamental border.
+        for area in [Region { x: 48, y: 120, w: 720, h: 1600, threshold: 132 },
+            Region { x: 650, y: 28, w: 1700, h: 1550, threshold: 134 }] {
+            let text = recognize_region(api, frame, area, 11)
+            tips = scan_rows(catalog, "", text.replace("|", "I"))
+            if !tips.is_empty() { break }
+        }
+    }
     let pixels = if skills.is_empty() { [] } else { support_pixels(frame) }
     let icons = if pixels.is_empty() { [] } else { support_icons(pixels, support_prints()) }
-    let rows = scan_panel_rows(skills, icons, scan_rows(catalog, "", tooltip))
+    let resolved = resolve_icons(mut memory, mut skills, pixels, icons, tips, x, y)
+    let rows = scan_panel_rows(skills, resolved, tips)
     if pixels.is_empty() {
         for row in mut rows { if row.detail == "Skill" { row.sockets_unseen = true } }
     }
