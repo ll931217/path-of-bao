@@ -332,7 +332,9 @@ priv fn run_desktop(path: str, hud: bool) -> u8
             let answer = calculate(job, mut ui, mut s, mut keys, names, mut last, mut open)
             if open {
                 Gtk.sensitive(ui.overview.simulate, 1)
-                if job.owner == s.saved.character && job.modified == s.saved.link.modified {
+                if job.link.owner == s.saved.character && !ui.picker.needs_identity && !ui.picker.warned &&
+                    job.link.path == s.saved.link.path && job.link.inode == s.saved.link.inode &&
+                    job.link.modified == s.saved.link.modified && job.link.owner == s.saved.link.owner {
                     provide { std.mem.Arena } { Gtk.text(ui.overview.output, ctext(answer)) }
                 } else { Gtk.text(ui.overview.output, c"Export changed. Simulate again.") }
             }

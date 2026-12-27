@@ -1,7 +1,7 @@
 namespace bao
 
 priv struct Simulation {
-    mode: str = "", owner: str = "", modified: i64 = 0,
+    mode: str = "", link: GearLink = GearLink {},
     args: Vec<str> = [], item: str = "", source: str = "",
 }
 
@@ -31,13 +31,14 @@ priv fn simulation_request(ui: Manager, s: Session) -> Simulation needs { Gtk, s
     let _ = Gtk.add_button(dialog, c"Simulate", -3)
     Gtk.show(dialog)
     if Gtk.run(dialog) != -3 || Gtk.visible(ui.window) == 0 { return Simulation {} }
-    let job = Simulation { mode: modes[Gtk.choice(mode).to_u64()].clone(), owner: link.owner.clone(), modified: link.modified }
+    let job = Simulation { mode: modes[Gtk.choice(mode).to_u64()].clone(), link: link.clone() }
     let file = read_link(link.path) ?? GearLink {}
     if file.modified != link.modified || file.inode != link.inode || file.path.is_empty() {
         message(ui, c"Export changed or missing. Wait for a refresh before simulating.", true)
         return Simulation {}
     }
-    job.source = guide_file(link.path)
+    let data = std.sys.Fs.read_regular_bounded_nofollow(link.path, 8_388_608) ?? return Simulation {}
+    job.source = data.to_str() ?? return Simulation {}
     if job.mode == "passive" || job.mode == "respec" {
         let count = trade_num(points, 5) ?? 0
         if count == 0 || count > 15 {

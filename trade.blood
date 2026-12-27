@@ -26,7 +26,8 @@ priv fn trade_id(name: str) -> str {
 priv fn trade_category(row: Row) -> str {
     let slot = equipment_slot(row.title)
     if slot.starts_with("Weapon") {
-        let base = gear_base(gear_face(row))
+        let face = gear_face(row)
+        let base = if face.rarity == "NORMAL" || face.rarity == "MAGIC" { scan_label(face.name) } else { gear_base(face) }
         for (suffix, kind) in [("quarterstaff", "weapon.warstaff"), ("crossbow", "weapon.crossbow"),
             ("staff", "weapon.staff"), ("bow", "weapon.bow"), ("sceptre", "weapon.sceptre"),
             ("wand", "weapon.wand"), ("spear", "weapon.spear"), ("quiver", "armour.quiver"),
@@ -74,7 +75,10 @@ priv fn trade_gaps(mut plan: TradePlan, snapshot: Loadout, guide: Guide, slot: s
     for (name, key) in [("Strength", "Str"), ("Dexterity", "Dex"), ("Intelligence", "Int"),
         ("Fire Resistance %", "FireResist"), ("Cold Resistance %", "ColdResist"), ("Lightning Resistance %", "LightningResist")] {
         let resist = key.ends_with("Resist")
-        let current = trade_value(snapshot.stats, "${key}Total") ?? trade_value(snapshot.stats, key) ?? continue
+        let current = trade_value(snapshot.stats, "${key}Total") ?? {
+            let value = trade_value(snapshot.stats, key) ?? continue
+            value + std.num.max(0, trade_value(snapshot.stats, "${key}OverCap") ?? 0)
+        }
         let target = if resist { trade_value(snapshot.stats, "${key}Max") ?? 75 }
             else { std.num.max(trade_value(snapshot.stats, "Req$key") ?? 0, trade_value(guide.stats, key) ?? 0) }
         let gap = target - current + (old.get(name) ?? 0)

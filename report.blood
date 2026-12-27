@@ -9,6 +9,12 @@ priv struct Report {
     passives: Vec<str> = [],
 }
 
+priv fn override_label(record: Record, key: str) -> str {
+    if record.checked.contains(key) { return " · manual on" }
+    if record.unchecked_skills.contains(key) || record.unchecked_gear.contains(key) { return " · manual off" }
+    ""
+}
+
 priv fn gear_report(mut result: Report, s: Session, stage: Stage, index: u64) {
     let view = weapon_view(s, stage.rows)
     let weakest = ""
@@ -19,7 +25,7 @@ priv fn gear_report(mut result: Report, s: Session, stage: Stage, index: u64) {
         let fit = gear_assessment(s, row)
         let name = if fit.equipped.is_empty() { "unconfirmed" } else { fit.equipped.clone() }
         let state = if gear_done(s, stage, index, j) { "✓" } else { "○" }
-        let status = "$state ${row.title} · $name · ${fit.matched}/${fit.total}"
+        let status = "$state ${row.title}${override_label(s.record, "Gear/$index/$j")} · $name · ${fit.matched}/${fit.total}"
         if result.gear.len() < 64 { result.gear.push(short_text(combine(status, "\n", fit.details), 640)) }
         if state == "✓" || fit.total == 0 { continue }
         let ratio = 1000 * fit.missing.len() / fit.total
@@ -41,7 +47,7 @@ priv fn skill_report(mut result: Report, s: Session, stage: Stage, index: u64) {
         if state == .Inactive { continue }
         let title = stage.rows[j].title
         let mark = if state == .Complete { "✓" } else { "○" }
-        if result.skills.len() < 64 { result.skills.push(short_text("$mark $title · ${link.evidence} ${link.text}", 500)) }
+        if result.skills.len() < 64 { result.skills.push(short_text("$mark $title${override_label(s.record, "Skills/$index/$j")} · ${link.evidence} ${link.text}", 500)) }
         if state == .Missing && first.is_empty() { first = "Check $title in Skills" }
         if state != .Partial || !partial.is_empty() { continue }
         for gem in link.gems {
@@ -54,7 +60,7 @@ priv fn skill_report(mut result: Report, s: Session, stage: Stage, index: u64) {
 
 priv fn build_report(s: Session) -> Report {
     let profile = s.saved.profiles.get(s.saved.character) ?? Character {}
-    let result = Report { build: short_text(s.guide.title, 180), level: profile.level,
+    let result = Report { build: if s.digest.is_empty() || s.guide.title == s.saved.character { "Character snapshot" } else { short_text(s.guide.title, 180) }, level: profile.level,
         class_name: profile.role.clone(), targets: s.guide.stats.clone() }
     if s.saved.loadouts.lookup(s.saved.character) is .Some(loadout) {
         result.source = loadout.label.clone()
@@ -99,7 +105,7 @@ priv fn build_report(s: Session) -> Report {
         let soonest: u64 = 101
         let hint = ""
         for item in section.stages {
-            let low = milestone(item.title, 100)
+            let low = milestone(item.title.split("–")[0].split("-")[0], 100)
             if low > profile.level && low < soonest { soonest = low; hint = item.title.clone() }
         }
         for row in stage.rows {
@@ -141,5 +147,11 @@ test "next steps respect level, equipment progress, manual overrides and future 
     assert report.next_steps.len() == 2
     s.record.checked = ["Gear/0/0", "Skills/0/0"]
     assert build_report(s).next_steps.is_empty()
+    assert build_report(s).skills[0].contains("manual on")
     assert !std.json.encode(report).contains("Hero")
+    s.guide.sections[0].stages.push(Stage { title: "Levels 12–14", rows: [Row { title: "Fire" }] })
+    assert build_report(s).upcoming[0].contains("Lv 12")
+    s.guide.title = "Hero"
+    s.digest = ""
+    assert !std.json.encode(build_report(s)).contains("Hero")
 }

@@ -8,7 +8,7 @@ test "trade goals combine guide minimums, old equipment and uncapped character d
     loadout.stats.insert("Str", "43")
     loadout.stats.insert("FireResist", "61")
     loadout.stats.insert("ColdResist", "75")
-    loadout.stats.insert("ColdResistTotal", "105")
+    loadout.stats.insert("ColdResistOverCap", "30")
     loadout.equipment.insert("Boots", "+15% to Fire Resistance\n+12% to Cold Resistance\n+4 to Strength")
     s.saved.loadouts.insert("Test", move loadout)
     let row = Row { title: "Boots1 · Level 40", detail: "+10% to Fire Resistance\n25% increased Movement Speed\n+65 to maximum Life\n+40 to Armour\nSocket a rune" }
@@ -51,6 +51,7 @@ test "trade review does not silently guess categories or send arbitrary guide no
     let plan = trade_plan(Session { saved: Saved {} }, row)
     assert plan.required.is_empty() && plan.skipped.len() == 4
     assert trade_link(plan).is_empty() && !trade_payload(plan).contains("private note")
+    assert trade_category(Row { title: "Weapon 1", detail: "Rarity: Normal\nShortbow\nSockets: S" }) == "weapon.bow"
     assert trade_category(Row { title: "Weapon2", detail: "Tense Crossbow" }) == "weapon.crossbow"
     assert trade_category(Row { title: "Offhand1", detail: "Heavy Quiver" }) == "armour.quiver"
 }
