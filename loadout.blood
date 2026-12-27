@@ -5,6 +5,8 @@ pub struct Loadout {
     pub label: str, pub rows: Vec<Row> = [], pub hashes: Vec<str> = [],
     // Keep item names before adding levels, quality and notes to the display text.
     pub names: Vec<str> = [],
+    pub stats: Map<str, str> = Map.new(),
+    pub modified: i64 = 0,
     pub equipment: Map<str, str> = Map.new(),
 }
 
@@ -89,7 +91,7 @@ priv fn character_snapshot(text: str) -> Snapshot fails { std.json.Bad, InvalidG
 priv fn pob_snapshot(text: str, name: str) -> Option<Snapshot> {
     if !valid_character(name) { return .None }
     let nodes = elements(text) ?? return .None
-    let gems = Loadout { label: "PoB snapshot" }
+    let gems = Loadout { label: "PoB snapshot", stats: player_stats(nodes) }
     for id in nodes[0].children {
         if nodes[id].tag == "Items" { gems.equipment = pob_equipment(nodes, id) ?? return .None }
         if nodes[id].tag != "Skills" { continue }

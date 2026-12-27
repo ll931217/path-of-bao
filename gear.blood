@@ -121,6 +121,7 @@ priv fn apply_snapshot(mut saved: Saved, move link: GearLink, move snap: Snapsho
     saved.profiles.insert(name.clone(), move profile)
     // A full snapshot can confirm removals even for offscreen skills.
     let _ = saved.skill_history.remove(name)
+    snap.gems.modified = link.modified
     saved.loadouts.insert(name.clone(), move snap.gems)
     saved.link = move link
     name

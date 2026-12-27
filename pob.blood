@@ -274,7 +274,7 @@ priv fn pob_guide(text: str, names: Map<str, str>) -> Guide fails { InvalidGuide
     let gear = Section { title: "Gear" }
     let trees = Section { title: "Passives" }
     let notes = Section { title: "Notes" }
-    let guide = Guide {}
+    let guide = Guide { stats: player_stats(nodes) }
     for child in nodes[0].children {
         if nodes[child].tag == "Build" { guide.base = nodes[child].attr("className"); break }
     }

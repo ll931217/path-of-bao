@@ -31,4 +31,4 @@ pub struct SkillInfo {
 }
 pub struct Stage { pub title: str, pub rows: Vec<Row> = [], pub links: Vec<SkillInfo> = [] }
 pub struct Section { pub title: str, pub stages: Vec<Stage> = [] }
-pub struct Guide { pub title: str = "", pub base: str = "", pub sections: Vec<Section> = [] }
+pub struct Guide { pub stats: Map<str, str> = Map.new(), pub title: str = "", pub base: str = "", pub sections: Vec<Section> = [] }

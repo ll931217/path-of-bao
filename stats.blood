@@ -1,0 +1,58 @@
+namespace bao
+
+priv fn stat_keys() -> Vec<str> {
+    ["Life", "EnergyShield", "Mana", "Spirit", "SpiritUnreserved", "Armour", "Evasion", "TotalEHP",
+     "FireResist", "ColdResist", "LightningResist", "ChaosResist", "FireResistOverCap", "ColdResistOverCap",
+     "LightningResistOverCap", "ChaosResistOverCap", "Str", "Dex", "Int", "FullDPS", "CombinedDPS", "TotalDPS"]
+}
+
+priv fn player_stats(nodes: Vec<Element>) -> Map<str, str> {
+    let stats = Map.new<str, str>()
+    let keys = stat_keys()
+    for id in nodes[0].children {
+        if nodes[id].tag != "Build" { continue }
+        for index in nodes[id].children {
+            let stat = nodes[index]
+            if stat.tag != "PlayerStat" { continue }
+            let key = stat.attrs.get("stat") ?? continue
+            let value = (stat.attrs.get("value") ?? "").trim()
+            if !keys.contains(key) || value.is_empty() || value.len() > 32 { continue }
+            let n = std.num.parse_f64(value) ?? continue
+            if n >= -1000000000000.0 && n <= 1000000000000.0 {
+                stats.insert(move key, move value)
+            }
+        }
+        break
+    }
+    stats
+}
+
+priv fn stat_label(key: str) -> str {
+    match key {
+        "EnergyShield" => "Energy shield", "SpiritUnreserved" => "Free spirit", "TotalEHP" => "Effective life",
+        "CombinedDPS" => "Combined DPS", "FullDPS" => "Full DPS", "TotalDPS" => "Total DPS",
+        "Str" => "Strength", "Dex" => "Dexterity", "Int" => "Intelligence",
+        _ => key.replace("ResistOverCap", " overcap %").replace("Resist", " res %"),
+    }
+}
+
+priv fn stat_summary(current: Map<str, str>, goal: Map<str, str>) -> str {
+    let lines: Vec<str> = []
+    for key in stat_keys() {
+        if !current.contains(key) && !goal.contains(key) { continue }
+        let actual = current.get(key) ?? "—"
+        let target = goal.get(key) ?? "—"
+        lines.push("${stat_label(key)}   $actual   /   $target")
+    }
+    if lines.is_empty() { return "Link a PoB character export containing PlayerStat values." }
+    std.text.join(lines, "\n")
+}
+
+test "guide targets and linked player stats remain separate and missing is not zero" {
+    let source = r#"<PathOfBuilding2><Build><PlayerStat stat="Life" value="200"/><PlayerStat stat="ColdResist" value="-10"/><PlayerStat stat="Mana" value="nan"/><MinionStat stat="Life" value="300"/></Build><Skills><Skill><Gem nameSpec="Arc"/></Skill></Skills></PathOfBuilding2>"#
+    let guide = pob_guide(source, Map.new())?
+    let .Some(snap) = pob_snapshot(source.replace("200", "100"), "Hero") else { assert false; return }
+    assert guide.stats.len() == 2 && snap.gems.stats.get("ColdResist")? == "-10"
+    assert stat_summary(snap.gems.stats, guide.stats).contains("Life   100   /   200")
+    assert stat_summary(Map.new(), guide.stats).contains("Life   —   /   200")
+}
