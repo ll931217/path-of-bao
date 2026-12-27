@@ -1,6 +1,6 @@
 namespace bao
 
-priv fn build_line(row: Row, level: u64) -> LinkLine {
+priv fn build_line(row: Row, level: u64) -> SkillInfo {
     let all = support_gems(row)
     let gems: Vec<GemSlot> = []
     let details: Vec<str> = []
@@ -9,13 +9,19 @@ priv fn build_line(row: Row, level: u64) -> LinkLine {
         gems.push(all[i].clone())
         details.push(all[i].detail.clone())
     }
-    let text = if gems.len() == all.len() { row.detail.clone() } else { std.text.join(details, " · ") }
+    let text = if gems.len() == all.len() && !row.detail.is_empty() { row.detail.clone() }
+        else { std.text.join(details, " · ") }
     if text.is_empty() { text = "No supports listed" }
-    LinkLine { source: "BUILD", text, gems }
+    SkillInfo { text, gems }
 }
 
-// Evaluate each group independently. A later scan supersedes the export
-// for just that skill, even when the new group is only a partial match.
+priv fn matched_supports(info: SkillInfo) -> u64 {
+    let count: u64 = 0
+    for gem in info.gems { if gem.mark == "✓" { count += 1 } }
+    count
+}
+
+// Pick one copy of the active skill. Never combine sockets across copies.
 priv fn assess_skills(mut matches: Map<u64, SkillInfo>, stage: Stage, count: u64, targets: Map<str, u64>,
     rows: Vec<Row>, scan: bool, book: GemBook) {
     for row in rows {
@@ -23,13 +29,15 @@ priv fn assess_skills(mut matches: Map<u64, SkillInfo>, stage: Stage, count: u64
         if !scan && row.skill.is_empty() { continue }
         let i = targets.get(skill_key(row, book)) ?? continue
         if i >= count { continue }
-        let plan = stage.links[i].lines[0].gems
-        let line = observed_line(plan, row, scan, book)
-        if matches.lookup(i) is .Some(previous) && previous.evidence == line.source && previous.state == .Complete { continue }
-        let state = SkillState.Complete
-        for gem in line.gems { if gem.mark.is_empty() { state = .Partial; break } }
-        let evidence = line.source.clone()
-        matches.insert(i, SkillInfo { lines: [move line], state, evidence })
+        let candidate = observed_line(stage.links[i].gems, row, scan, book)
+        if matches.lookup(i) is .Some(previous) && matched_supports(previous) >= matched_supports(candidate) { continue }
+        let planned = stage.rows[i]
+        if candidate.gems.is_empty() && planned.supports.is_empty() && !planned.detail.is_empty() {
+            candidate.text = planned.detail.clone()
+        } else if planned.gem_details.get_cloned(0) is .Some(active) && active != planned.title {
+            candidate.text = combine(active, " · ", candidate.text)
+        }
+        matches.insert(i, move candidate)
     }
 }
 
@@ -47,7 +55,7 @@ test "skill checks follow the level range, current supports, swap, scroll and fu
     activate(mut s, guide.clone(), data)
     let links = s.guide.sections[0].stages[0].links
     assert links[0].state == .Complete && links[1].state == .Inactive && links[2].state == .Missing
-    assert links[0].lines[0].text == "✓ Chain   + Extra"
+    assert links[0].text == "✓ Chain   + Extra"
     s.saved.profiles.insert("A", Character { level: 6 })
     record_skills(mut s.saved, [Row { title: "Spark" }], s.gems)
     activate(mut s, guide.clone(), data)
@@ -75,7 +83,7 @@ test "automatic matches never combine sockets or accept an ambiguous group or th
     saved.loadouts.insert("A", Loadout { label: "Test", rows: [actual.clone(), actual.clone()] })
     skill_comparison(mut stage, saved, GemBook {})
     assert stage.links[0].state == .Partial
-    assert stage.links[0].lines[0].text == "✓ Chain II   Chain II   + Chain I"
+    assert stage.links[0].text == "✓ Chain II   Chain II   + Chain I"
     record_skills(mut saved, [Row { title: "Arc", supports: ["Chain", "Chain"] }, Row { title: "Spark" }], GemBook {})
     let next = Stage { title: "Test", rows: stage.rows.slice(0, 3) }
     skill_comparison(mut next, saved, GemBook {})
@@ -92,14 +100,27 @@ test "ticks follow one skill in guide order and a later scan replaces the entire
     let export = Row { title: "Arc", skill: "Arc", supports: ["Rage", "Chain II"] }
     saved.loadouts.insert("A", Loadout { label: "Test", rows: [export] })
     skill_comparison(mut stage, saved, book)
-    assert stage.links[0].lines[0].text == "✓ Chain II   ✓ Rage"
-    assert stage.links[1].lines[0].gems[0].mark.is_empty()
+    assert stage.links[0].text == "✓ Chain II   ✓ Rage"
+    assert stage.links[1].gems[0].mark.is_empty()
     record_skills(mut saved, [Row { title: "Arc", supports: ["Rage"] }], book)
     record_skills(mut saved, [Row { title: "Spark", supports: ["Chain"] }], book)
     skill_comparison(mut stage, saved, book)
-    assert stage.links[0].state == .Partial && stage.links[0].lines[0].text == "Chain II   ✓ Rage"
-    assert stage.links[1].state == .Complete && stage.links[1].lines[0].text == "✓ Chain II"
+    assert stage.links[0].state == .Partial && stage.links[0].text == "Chain II   ✓ Rage"
+    assert stage.links[1].state == .Complete && stage.links[1].text == "✓ Chain II"
     record_skills(mut saved, [Row { title: "Arc" }], book)
     skill_comparison(mut stage, saved, book)
-    assert stage.links[0].lines[0].text == "Chain II   Rage"
+    assert stage.links[0].text == "Chain II   Rage"
+}
+
+test "the best single copy supplies ticks and the HUD keeps active gem notes" {
+    let saved = Saved {}
+    let stage = Stage { title: "Guide", rows: [
+        Row { title: "Main", skill: "Arc", supports: ["Chain", "Rage", "Blind"], gem_details: ["Arc 12 — Keep"] },
+        Row { title: "Clear", skill: "Spark", detail: "Spark 10", gem_details: ["Spark 10"] }
+    ] }
+    saved.scans.insert("", [Row { title: "Arc", supports: ["Chain", "Blind"] },
+        Row { title: "Arc", supports: ["Rage"] }, Row { title: "Spark" }])
+    skill_comparison(mut stage, saved, GemBook {})
+    assert stage.links[0].state == .Partial && stage.links[0].text == "Arc 12 — Keep · ✓ Chain   Rage   ✓ Blind"
+    assert stage.links[1].state == .Complete && stage.links[1].text == "Spark 10"
 }

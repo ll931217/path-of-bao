@@ -23,13 +23,10 @@ priv fn level_applies(row: Row, index: u64, level: u64) -> bool {
 
 // Display-only comparisons live on the current guide, never in a saved scan.
 pub struct GemSlot { pub name: str, pub detail: str = "", pub mark: str = "" }
-pub struct LinkLine {
-    pub source: str, pub text: str, pub note: str = "", pub gems: Vec<GemSlot> = [],
-}
 @derive(Copy, Eq)
 pub enum SkillState { Inactive, Missing, Partial, Complete }
 pub struct SkillInfo {
-    pub lines: Vec<LinkLine> = [], pub extra: bool = false,
+    pub gems: Vec<GemSlot>, pub text: str, pub note: str = "", pub extra: bool = false,
     pub state: SkillState = .Missing, pub evidence: str = "",
 }
 pub struct Stage { pub title: str, pub rows: Vec<Row> = [], pub links: Vec<SkillInfo> = [] }
