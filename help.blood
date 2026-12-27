@@ -31,7 +31,7 @@ priv fn help_menu() -> u64 needs { Gtk, std.mem.Arena } {
     help_topic(body, "PANEL SCANS",
         "C · Character     G · Skills     P · Passives\nG scans visible skills and sockets. Click or drag gems in Skills to rescan.")
     help_topic(body, "SKILL LINKS",
-        "Skills check off when a scan or export shows the skill and all planned supports for your level. Partial means a support is missing or unreadable. ✓ matches the plan. + is extra.")
+        "Each skill lists its planned supports in guide order. ✓ means the support was found on this skill. Unticked gems are missing or unreadable. + marks an extra support. Scans match gem families. Exports also check tiers.")
     help_topic(body, "SKILL SWITCHES",
         "Flip a switch to set progress manually. Select AUTO to resume tracking. Scrolling away keeps the last result. Refresh a linked export to confirm removals.")
     help_topic(body, "GEM CHANGES",

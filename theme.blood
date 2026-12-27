@@ -58,7 +58,8 @@ window, button, label, entry, menuitem, treeview {
   box-shadow: 0 0 0 1px #030303, 0 1px 3px 1px #000;
 }
 .bao .socket-strip { padding: 6px 9px 6px 5px; }
-.bao .socket-strip + .socket-strip { border-top: 1px solid #302920; }
+.bao .socket-strip scrollbar.horizontal slider { min-height: 4px; min-width: 28px; }
+.bao .socket-strip viewport .socket-chain { padding: 3px 3px 8px; }
 .bao .link-source { color: #bbaa8e; font: bold 11px "OpenMono", monospace; letter-spacing: 0.7px; }
 .bao .socket-status { color: #ad9f8a; font-size: 13px; }
 .bao .socket-chain {

@@ -92,26 +92,24 @@ The PoE2 logs tested here recorded passive changes but provided no reliable gem 
 ### Scan the focused game
 
 1. Save the exact name of each character in the manager. Press **C** in game to open **Character**. A unique match selects that profile and its last build. After a detected login, confirm or scan your character before scanning skills. A matching level-up or death also resolves the login automatically.
-2. Press **G** to open **Skills**. Once Path of Bao reads a skill name, it checks the visible support sockets in the same image. **No hover is needed** for recognizable icons. Leave the panel open. Left-click, right-click or drag gems into or out of the left Skills panel. Path of Bao waits 350 ms after release, then reads skill names, socket icons and any visible support tooltip. Rapid clicks can share one scan. Check the **SCAN** line under each skill in the top **Skills** pane.
+2. Press **G** to open **Skills**. Once Path of Bao reads a skill name, it checks the visible support sockets in the same image. **No hover is needed** for recognizable icons. Leave the panel open. Left-click, right-click or drag gems into or out of the left Skills panel. Path of Bao waits 350 ms after release, then reads skill names, socket icons and any visible support tooltip. Rapid clicks can share one scan. Look for green ticks on the support gems under each skill in the **Skills** pane.
 3. Press **Ctrl+Alt+G** with Skills still open to start scanning again after switching windows, opening chat, pressing Escape or Space, changing panels, or a missed read. You can also use it after scrolling. If a support is missing, hover it and use this shortcut to read the tooltip. Empty scans preserve the previous result.
 4. Check the result against the panel. The scanner expects English text, Latin character names of at least three letters or digits, and the default left-side keyboard and mouse layout. UI scaling, letterboxing, scrolling and obscured text can cause misses. Icon matching needs a game window at least 600 pixels tall. Use a linked export to confirm the full setup, including tiers, levels and off-screen skills.
 
 ### Compare skill links
 
-The top **Skills** pane and HUD group links under the active skill. **BUILD** shows the selected guide stage. **SCAN** shows the latest visible sockets. **EXPORT** comes from the linked character file. Hover the active icon or an individual support in the manager for its name, source, available levels, quality, notes and cached description. Scans cannot determine support tiers. The HUD stays click-through and keeps the text list.
+Each skill has one row of support gems in guide order. A green **✓** means Path of Bao found that support linked to this skill. An unticked gem is still unconfirmed. A **+** marks an extra support after the planned gems. The HUD uses the same marks.
 
-![Skills HUD showing a partial match for Orb of Storms. The scan found Shock Conduction but missed Lightning Exposure.](assets/screenshots/skills-hud.png)
+![Orb of Storms in the Skills HUD with a tick beside Shock Conduction and no tick beside Arcane Surge](assets/screenshots/skills-hud.png)
 
-The five recessed positions per line show the layout only. An unfilled position makes no claim about how many sockets are unlocked in game. Longer lists continue on another line.
+Hover over a gem in the manager for its name, source, levels, quality, notes and cached description when available. Empty circles are placeholders. They don’t indicate how many sockets you’ve unlocked. If the row extends past the pane, hold **Shift** and scroll over it.
 
-- **✓** marks a support that matches this skill’s build plan. Scans compare names without tiers.
-- **+** marks an additional support for that skill. **Not seen** means the latest scan didn’t show the skill.
 - **Complete** means one copy of the active skill has every planned support for your current level. Extra supports are fine. **Partial** means the skill was found but at least one planned link is missing or unreadable. **Not detected** means there is no unambiguous match. Only current-level rows count. If your level is unknown, all ranges are shown and duplicate matches stay manual.
 - Flip the switch or use **Ctrl+Alt+Enter** in the HUD to override a row. **AUTO** returns it to detection. Existing manual checks stay in place for that character, build and stage.
 - A scan updates visible groups and remembers skills that scroll out of view. A fresh linked export replaces those observations and can confirm removals. Later scans update the skills they see. Scans match support families, while exports compare tiers.
 - Extra skills and supports with unknown links appear at the end of the list as read-only rows. If the guide has no planned skills, the Skills pane shows the available snapshots directly.
 
-Scanned supports appear in socket order. The same support can appear under multiple skills. The scanner pairs each recognized socket with the single skill heading directly above it in the same image. **Link unknown** means the scanner saw a support without a clear match to a skill, for example from a tooltip alone or a cropped row. Show the skill name and sockets together and press **Ctrl+Alt+G** to try again. Older scans have no link data until you rescan.
+The same support can appear under multiple skills. A match on one skill only ticks that skill’s copy. The scanner pairs each recognized socket with the single skill heading directly above it in the same image. **Link unknown** means the scanner saw a support without a clear match to a skill, for example from a tooltip alone or a cropped row. Show the skill name and sockets together and press **Ctrl+Alt+G** to try again. Older scans have no link data until you rescan.
 
 The built-in index contains 392 visual fingerprints derived from [PoE2DB support icons](https://poe2db.tw/us/Support_Gems) and matched to the pinned PoB gem names. The scanner skips 33 patterns shared by different names, close matches and unknown artwork. It can miss or misidentify icons after game updates. It runs offline and uses the existing Skills capture.
 
