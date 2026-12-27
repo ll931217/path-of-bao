@@ -299,6 +299,7 @@ priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checke
 
 priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
     Gtk.text(ui.overview.result, c"")
+    Gtk.text(ui.overview.output, c"")
     render_report(ui.overview, s)
     ui.comparing_until = 0
     ui.picker.pending = -1

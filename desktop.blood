@@ -212,6 +212,10 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
         return
     }
     if Gtk.active(ui.overview.toggle) != Gtk.visible(ui.overview.box) { render_report(ui.overview, s) }
+    if clicked(ui.overview.simulate) {
+        ui.overview.simulation = simulation_request(ui, s)
+        return
+    }
     if clicked(ui.overview.compare) {
         let comparison = compare_item(s, clipboard_text())
         if Gtk.visible(ui.window) != 0 {
@@ -321,6 +325,19 @@ priv fn run_desktop(path: str, hud: bool) -> u8
     let open = true
     let saved_ok = true
     while open || s.pending_save {
+        if open && !ui.overview.simulation.mode.is_empty() {
+            let job = std.mem.replace(mut ui.overview.simulation, Simulation {})
+            Gtk.sensitive(ui.overview.simulate, 0)
+            Gtk.text(ui.overview.output, c"Calculating with local PoB2…")
+            let answer = calculate(job, mut ui, mut s, mut keys, names, mut last, mut open)
+            if open {
+                Gtk.sensitive(ui.overview.simulate, 1)
+                if job.owner == s.saved.character && job.modified == s.saved.link.modified {
+                    provide { std.mem.Arena } { Gtk.text(ui.overview.output, ctext(answer)) }
+                } else { Gtk.text(ui.overview.output, c"Export changed. Simulate again.") }
+            }
+            continue
+        }
         if !s.pending_save {
             open = frame(mut ui, mut s, mut keys, names, mut last)
             continue

@@ -1,0 +1,137 @@
+namespace bao
+
+priv struct Simulation {
+    mode: str = "", owner: str = "", modified: i64 = 0,
+    args: Vec<str> = [], item: str = "", source: str = "",
+}
+
+priv fn simulation_request(ui: Manager, s: Session) -> Simulation needs { Gtk, std.mem.Arena, std.sys.Fs } {
+    let link = s.saved.link
+    if link.owner.is_empty() || link.owner != s.saved.character || ui.picker.needs_identity || ui.picker.warned {
+        message(ui, c"Confirm a character and link their PoB2 XML or export code first.", true)
+        return Simulation {}
+    }
+    let dialog = Gtk.dialog()
+    defer { Gtk.destroy(dialog) }
+    Gtk.title(dialog, c"Simulate with local PoB2")
+    Gtk.transient(dialog, ui.window)
+    Gtk.size(dialog, 480, 320)
+    let box = Gtk.box_new(1, 9)
+    Gtk.border(box, 16)
+    Gtk.add(Gtk.content(dialog), box)
+    let _ = label(box, "Preview changes to ${link.owner} using the linked export and its saved configuration. Copied item reads the clipboard once.", "", true)
+    let modes: Vec<str> = ["item", "rune", "support", "passive", "respec"]
+    let mode = trade_choices(trade_line(box, "Calculate"), ["Copied item", "Runes", "Support gems", "Next passives", "Respec"], "Copied item")
+    let slot = trade_field(trade_line(box, "Item or rune slot"), "All compatible")
+    let skill = trade_field(trade_line(box, "Support skill"), "Main skills")
+    let points = trade_field(trade_line(box, "Passive points"), "5")
+    let goals: Vec<str> = ["dps", "ehp", "no_loss"]
+    let goal = trade_choices(trade_line(box, "Passive goal"), goals, "dps")
+    let _ = Gtk.add_button(dialog, c"Cancel", -6)
+    let _ = Gtk.add_button(dialog, c"Simulate", -3)
+    Gtk.show(dialog)
+    if Gtk.run(dialog) != -3 || Gtk.visible(ui.window) == 0 { return Simulation {} }
+    let job = Simulation { mode: modes[Gtk.choice(mode).to_u64()].clone(), owner: link.owner.clone(), modified: link.modified }
+    let file = read_link(link.path) ?? GearLink {}
+    if file.modified != link.modified || file.inode != link.inode || file.path.is_empty() {
+        message(ui, c"Export changed or missing. Wait for a refresh before simulating.", true)
+        return Simulation {}
+    }
+    job.source = guide_file(link.path)
+    if job.mode == "passive" || job.mode == "respec" {
+        let count = trade_num(points, 5) ?? 0
+        if count == 0 || count > 15 {
+            message(ui, c"Enter between 1 and 15 passive points.", true)
+            return Simulation {}
+        }
+        job.args = ["--points", "$count", "--goal", goals[Gtk.choice(goal).to_u64()].clone()]
+    } else {
+        let support = job.mode == "support"
+        let value = (Gtk.entry_text(if support { skill } else { slot }).to_str() ?? "").trim()
+        if !value.is_empty() {
+            job.args.push(if support { "--skill=$value" } else { "--slot=$value" })
+        }
+        if job.mode == "item" {
+            job.item = clipboard_text()
+            if Gtk.visible(ui.window) == 0 { return Simulation {} }
+            if job.item.len() > 65536 || !job.item.starts_with("Item Class: ") {
+                message(ui, c"Copy an English item in game before running the item simulation.", true)
+                return Simulation {}
+            }
+        }
+    }
+    job
+}
+
+priv fn simulation_script() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("BAO_SIM_SCRIPT") is .Some(path) && path.starts_with("/") { return path }
+    let exe = std.sys.Fs.resolve("/proc/self/exe") ?? return ""
+    let dir = std.path.parent(exe) ?? return ""
+    let local = "$dir/tools/bao_sim.py"
+    if std.sys.Fs.exists(local) ?? false { return local }
+    "${data_dir("XDG_DATA_HOME", ".local/share")}/path-of-bao/tools/bao_sim.py"
+}
+
+// Stage private copies so an export refresh cannot change a running calculation.
+priv fn calculate(job: Simulation, mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>, mut last: i64, mut open: bool)
+    -> str needs { Gtk, X11, Ocr, std.sys.Process, std.Unsafe, std.sys.Fs, std.sys.Env, std.tasks.Tasks } {
+    let script = simulation_script()
+    if !(std.sys.Fs.exists(script) ?? false) { return "Install tools/bao_sim.py or run the repository build." }
+    let error = "Could not stage the simulation in the private state directory."
+    let dir = app_dir(false)
+    if dir.is_empty() || job.source.is_empty() { return error }
+    let build = std.sys.AtomicFile.create("$dir/simulation", 384) ?? return error
+    defer { std.sys.AtomicFile.abort(move build) }
+    let item = std.sys.AtomicFile.create("$dir/copy", 384) ?? return error
+    defer { std.sys.AtomicFile.abort(move item) }
+    build.write_all(job.source) ?? return error
+    let cmd = std.sys.command("python3")
+    cmd.args = ["-I", script, job.mode.clone(), build.temp_path().to_str() ?? return error]
+    if job.mode == "item" {
+        item.write_all(job.item) ?? return error
+        cmd.args.push("--item-file")
+        cmd.args.push(item.temp_path().to_str() ?? return error)
+    }
+    for arg in job.args { cmd.args.push(arg.clone()) }
+    cmd.timeout_ns = 150_000_000_000
+    let options = std.sys.SpawnOptions.piped()
+    options.stderr = .MergeStdout
+    let child = std.sys.spawn_io(cmd, options) ?? return "Could not launch Python."
+    child.close_stdin()
+    let output = std.bytes.Bytes.new()
+    let deadline = Gtk.now() + 150_000_000
+    loop {
+        let count = child.read_stdout_within(mut output, 1000000) ?? 1
+        if count == 0 { break }
+        open = frame(mut ui, mut s, mut keys, names, mut last)
+        if !open || Gtk.now() > deadline || output.len() > 131072 {
+            std.sys.IoChild.abort(move child)
+            return "Simulation cancelled, timed out or exceeded the output limit."
+        }
+    }
+    let result = std.sys.IoChild.close(move child) ?? return "Could not read the calculation."
+    let answer = output.to_str() ?? "Invalid simulation result."
+    if result.status != (std.sys.Exit.Code { code: 0 }) && answer.is_empty() { return "PoB2 failed to calculate this change." }
+    answer
+}
+
+test "optional native simulation bridge stages a private export and item" {
+    provide { std.sys.Host, std.tasks.PoolTasks, Gtk, X11, Ocr, std.Unsafe, std.mem.Arena } {
+        if std.sys.Env.var("BAO_TEST_NATIVE_SIM") != .Some("1") || std.sys.Env.var("BAO_TEST_X11") != .Some("1") { return }
+        Gtk.backends(c"x11")
+        assert Gtk.init(0, 0) != 0
+        let job = Simulation { mode: "item", source: guide_file(std.sys.Env.var("BAO_SIM_FIXTURE") ?? ""),
+            item: "Item Class: Helmets\nRarity: Rare\nPlague Brow\nIron Crown\n--------\n+20 to maximum Life" }
+        let ui = manager()
+        let keys = hotkeys()
+        let open = true
+        let last = Gtk.now()
+        let s = Session { saved: Saved {} }
+        let result = calculate(job, mut ui, mut s, mut keys, Map.new(), mut last, mut open)
+        close_hotkeys(mut keys)
+        Gtk.destroy(ui.hud.window)
+        Gtk.destroy(ui.window)
+        Gtk.release(ui.window)
+        assert result.contains("+13.0")
+    }
+}

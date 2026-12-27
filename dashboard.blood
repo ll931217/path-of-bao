@@ -1,7 +1,7 @@
 namespace bao
 
-@derive(Copy)
 priv struct Dashboard {
+    simulation: Simulation = Simulation {}, simulate: u64, output: u64,
     toggle: u64, box: u64, steps: u64, upcoming: u64, source: u64, stats: u64, compare: u64, result: u64,
 }
 
@@ -23,11 +23,14 @@ priv fn dashboard(head: u64, parent: u64) -> Dashboard needs { Gtk, std.mem.Aren
     let compare = Gtk.toggle(c"COMPARE COPIED ITEM")
     Gtk.add(box, compare)
     let result = label(box, "", "", true)
+    let simulate = Gtk.toggle(c"SIMULATE IN POB2")
+    Gtk.add(box, simulate)
+    let output = label(box, "", "", true)
     let _ = label(box, "CHARACTER   /   GUIDE", "cue", false)
     let source = label(box, "", "muted", true)
     let stats = label(box, "", "", true)
     Gtk.show(box)
-    Dashboard { toggle, box: scroll, steps, upcoming, source, stats, compare, result }
+    Dashboard { simulate, output, toggle, box: scroll, steps, upcoming, source, stats, compare, result }
 }
 
 priv fn render_report(panel: Dashboard, s: Session) needs { Gtk, std.mem.Arena } {
