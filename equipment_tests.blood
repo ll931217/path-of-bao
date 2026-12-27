@@ -1,0 +1,66 @@
+namespace bao
+
+test "only exported equipment contributes to gear requirements and item comparisons" {
+    let data = r#"{"character":{"name":"Hero","level":35,"skills":[],"equipment":[{"inventoryId":"Boots","name":"Storm Path","baseType":"Greaves","properties":[{"name":"Armour","values":[["142",0]]}],"implicitMods":["+5% to all Elemental Resistances"],"explicitMods":["+32 to maximum Life","15% increased Movement Speed"],"runeMods":["+19% to Fire Resistance"]}],"inventory":[{"inventoryId":"Boots","typeLine":"Other","explicitMods":["+80 to maximum Life"]}]}}"#
+    let s = Session { saved: Saved { character: "Hero" } }
+    let _ = apply_snapshot(mut s.saved, GearLink {}, character_snapshot(data)?)
+    let guide = r#"{"name":"Plan","inventory_slots":[{"inventory_id":"Boots1","additional_text":"Movement Speed ≥ 20%\n+30 to maximum Life\nFire Resistance ≥ 20%"}]}"#
+    activate(mut s, native_guide(guide, Map.new())?, guide)
+    let row = s.guide.sections[0].stages[0].rows[0]
+    let result = gear_assessment(s, row)
+    assert result.slot == "Boots" && result.equipped == "Storm Path"
+    assert result.total == 3 && result.matched == 2 && result.missing.len() == 1
+    assert result.missing[0].contains("Movement Speed")
+    let before = std.json.encode(s.saved)
+    let copy = "Item Class: Boots\r\nRarity: Rare\r\nNew Path\r\nGreaves\r\n--------\r\nArmour: 218 (augmented)\r\n25% increased Movement Speed\r\n+58 to maximum Life\r\n+8% to Fire Resistance"
+    let details = compare_item(s, copy)
+    assert details.contains("Storm Path") && details.contains("New Path")
+    assert details.contains("142 → 218  (+76)") && details.contains("32 → 58  (+26)")
+    assert details.contains("24 → 8  (-16)") && details.contains("○ Fire Resistance")
+    assert compare_item(s, "Copied text").is_empty() && compare_item(s, copy.replace("Boots", "Maps")).is_empty()
+    assert std.json.encode(s.saved) == before
+    s.saved.character = "Other"
+    assert gear_assessment(s, row).equipped.is_empty()
+    assert compare_item(s, copy).contains("No linked item")
+}
+
+test "PoB active items preserve main and swap hands without reading other sets" {
+    let xml = """
+        <PathOfBuilding2><Skills><Skill><Gem nameSpec="Arc"/></Skill></Skills>
+        <Items activeItemSet="2">
+        <Item id="4">Rarity: Unique
+        Goldrim
+        Felt Cap
+        +10% to all Elemental Resistances</Item>
+        <Item id="5">Rarity: Normal
+        Shield</Item>
+        <ItemSet id="1"><Slot name="Weapon 1" itemId="5"/></ItemSet>
+        <ItemSet id="2"><Slot name="Helmet" itemId="4"/><Slot name="Weapon 2" itemId="5"/>
+        <Slot name="Weapon 1 Swap" itemId="5"/></ItemSet></Items></PathOfBuilding2>
+        """
+    let .Some(snap) = pob_snapshot(xml, "Hero") else { assert false; return }
+    let items = snap.gems.equipment
+    assert items.len() == 3 && items.contains("Weapon 2") && items.contains("Weapon 1 Swap")
+    assert equipment_slot("Weapon2 · Lv 30–40") == "Weapon 1 Swap"
+    assert equipment_slot("Offhand1") == "Weapon 2"
+    let row = Row { title: "Helm1", detail: "Goldrim", unique_item: true }
+    assert assess_item(row, items.get("Helmet")?).matched == 1
+    assert assess_item(row, items.get("Weapon 2")?).matched == 0
+    assert pob_snapshot(xml.replace("activeItemSet", "ignored"), "Hero").is_none()
+    assert pob_snapshot(xml.replace("itemId=\"4\"", "itemId=\"6\""), "Hero").is_none()
+}
+
+test "conditional, percentage and unrelated stats cannot satisfy flat life" {
+    let row = Row { title: "Boots", detail: "Life ≥ 30" }
+    let text = "Rarity: Rare\nNew Path\nGreaves\n+40% to maximum Life\n+40 to maximum Life when Low\n+2 to maximum Life"
+    assert assess_item(row, text).matched == 0
+    assert assess_item(row, text.replace("+2 to", "+32 to")).matched == 1
+    let old = std.json.decode<Loadout>(r#"{"label":"Legacy","rows":[],"names":[]}"#)?
+    assert old.equipment.is_empty()
+}
+
+test "displayed local defences already include mods, requirements are not bonuses" {
+    let stats = item_stats("Armour: 90 (augmented)\n--------\nStrength: 20\n--------\n+40 to Armour\n+5 to Strength")
+    assert stats.get("Armour")? == 90 && stats.get("Strength")? == 5
+    assert item_changes("Rarity: Normal\nBoots", "Armour: 40").contains("? → 40")
+}

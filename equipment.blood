@@ -1,0 +1,244 @@
+namespace bao
+
+// PoB numbers hands, the planner numbers sets, and character JSON uses aliases.
+priv fn equipment_slot(title: str) -> str {
+    let name = title.split(" · ")[0].trim()
+    match name {
+        "Weapon 2" => "Weapon 2",
+        _ => match scan_label(name) {
+            "helm" | "helm1" | "helmet" | "head" => "Helmet",
+            "bodyarmour1" | "bodyarmour" | "chest" => "Body Armour",
+            "boots" | "boots1" | "feet" => "Boots",
+            "gloves" | "gloves1" | "hands" => "Gloves",
+            "belt" | "belt1" => "Belt",
+            "amulet" | "amulet1" => "Amulet",
+            "ring" | "ring1" | "ringl" => "Ring 1",
+            "ring2" | "ringr" => "Ring 2",
+            "ring3" => "Ring 3",
+            "weapon" | "weapon1" | "mainhand" => "Weapon 1",
+            "offhand" | "offhand1" => "Weapon 2",
+            "weapon2" | "weapon1swap" => "Weapon 1 Swap",
+            "offhand2" | "weapon2swap" => "Weapon 2 Swap",
+            _ => "",
+        },
+    }
+}
+
+priv struct Assessment {
+    matched: u64 = 0, total: u64 = 0, details: str = "",
+    slot: str = "", equipped: str = "", missing: Vec<str> = [],
+}
+
+priv fn worn_item(s: Session, slot: str) -> str {
+    let .Some(snap) = s.saved.loadouts.lookup(s.saved.character) else { return "" }
+    snap.equipment.get(slot) ?? ""
+}
+
+priv fn item_name(text: str) -> str {
+    if text.is_empty() { return "" }
+    gear_face(Row { title: "Item", detail: text.clone() }).name
+}
+
+priv struct ItemStat { name: str, amount: i64 = 1 }
+
+// Recognize only single, unconditional numeric modifiers. A percent modifier
+// cannot satisfy a flat requirement, nor can a requirement on the wearer.
+priv fn item_stat(text: str) -> Option<ItemStat> {
+    let line = std.text.ascii_lower_str(text.trim())
+    for tag in [" (implicit)", " (rune)", " (crafted)", " (augmented)", " (enchant)", " (fractured)"] {
+        line = line.replace(tag, "")
+    }
+    if line.contains("{variant:") { return .None }
+    while line.starts_with("{") {
+        let end = line.find("}") ?? return .None
+        line = line[end + 1..line.len()].trim()
+    }
+    if line.contains(".") || line.contains("/") || line.contains("<") || line.contains("−") { return .None }
+    let start: u64 = 0
+    while start < line.len() && (line.byte(start) < '0' || line.byte(start) > '9') { start += 1 }
+    let end = start
+    while end < line.len() && line.byte(end) >= '0' && line.byte(end) <= '9' { end += 1 }
+    let amount: i64 = 1
+    if end != start {
+        amount = std.num.parse_i64(line[start..end]) ?? return .None
+        if amount > 1000000 { return .None }
+        if start > 0 && line.byte(start - 1) == '-' { amount = -amount }
+    }
+    let key = scan_label(line[0..start])
+    key.push(scan_label(line[end..line.len()]))
+    let percent = line.contains("%")
+    let name = match key {
+        "maximumlife" | "tomaximumlife" | "life" | "tolife" => "Life",
+        "maximummana" | "tomaximummana" | "mana" | "tomana" => "Mana",
+        "spirit" | "tospirit" => "Spirit",
+        "armour" | "toarmour" => "Armour",
+        "evasion" | "evasionrating" | "toevasionrating" => "Evasion",
+        "energyshield" | "tomaximumenergyshield" | "maximumenergyshield" => "Energy Shield",
+        "strength" | "tostrength" => "Strength",
+        "dexterity" | "todexterity" => "Dexterity",
+        "intelligence" | "tointelligence" => "Intelligence",
+        "movementspeed" | "increasedmovementspeed" => "Movement Speed %",
+        "attackspeed" | "increasedattackspeed" => "Attack Speed %",
+        "castspeed" | "increasedcastspeed" => "Cast Speed %",
+        "increasedphysicaldamage" => "Physical Damage %",
+        "increasedspelldamage" | "spelldamage" => "Spell Damage %",
+        "tofireresistance" | "fireresistance" | "fireres" => "Fire Resistance %",
+        "tocoldresistance" | "coldresistance" | "coldres" => "Cold Resistance %",
+        "tolightningresistance" | "lightningresistance" | "lightningres" => "Lightning Resistance %",
+        "tochaosresistance" | "chaosresistance" | "chaosres" => "Chaos Resistance %",
+        "toallelementalresistances" | "allelementalresistances" => "All Elemental Resistances %",
+        _ => return .None,
+    }
+    if percent && !name.ends_with("%") { return .None }
+    .Some(ItemStat { name, amount })
+}
+
+priv fn item_stats(text: str) -> Map<str, i64> {
+    let stats = Map.new<str, i64>()
+    for line in text.lines() {
+        let numeric = for ch in line.chars() { if ch >= '0' && ch <= '9' { break true } } else { false }
+        if !numeric || line.len() > 1024 { continue }
+        let .Some(stat) = item_stat(line) else { continue }
+        // Requirement labels on the copied item are costs, never bonuses.
+        if line.contains(":") && !line.starts_with("{") &&
+            stat.name != "Armour" && stat.name != "Energy Shield" && stat.name != "Evasion" { continue }
+        // Local defensive mods are already factored into the displayed base values.
+        if !line.contains(":") && ((stat.name == "Armour" && text.contains("Armour: ")) ||
+            (stat.name == "Evasion" && text.contains("Evasion Rating: ")) ||
+            (stat.name == "Energy Shield" && text.contains("Energy Shield: "))) { continue }
+        let value = (stats.get(stat.name) ?? 0) + stat.amount
+        stats.insert(stat.name.clone(), value)
+        if stat.name == "All Elemental Resistances %" {
+            for element in ["Fire Resistance %", "Cold Resistance %", "Lightning Resistance %"] {
+                let combined = (stats.get(element) ?? 0) + stat.amount
+                stats.insert(element.clone(), combined)
+            }
+        }
+    }
+    stats
+}
+
+priv fn assess_line(mut result: Assessment, goal: str, met: bool) {
+    result.total += 1
+    if met { result.matched += 1 } else { result.missing.push(goal.clone()) }
+    let mark = if met { "✓" } else { "○" }
+    result.details = combine(result.details, "\n", "$mark $goal")
+}
+
+priv fn assess_item(row: Row, text: str) -> Assessment {
+    let face = gear_face(row)
+    let result = Assessment { slot: equipment_slot(row.title), equipped: item_name(text) }
+    if face.rarity == "UNIQUE" {
+        assess_line(mut result, face.name, !result.equipped.is_empty() &&
+            std.text.ascii_lower_str(face.name) == std.text.ascii_lower_str(result.equipped))
+    }
+    let stats = item_stats(text)
+    let first = true
+    for raw in face.detail.lines() {
+        let line = raw.trim()
+        if line.is_empty() || line == "--------" { continue }
+        if first && !row.unique_item && (face.rarity == "RARE" || face.rarity == "UNIQUE") {
+            first = false
+            continue
+        }
+        first = false
+        if line.contains(": ") && !row.unique_item && !face.rarity.is_empty() { continue }
+        if result.total >= 64 || line.len() > 1024 {
+            assess_line(mut result, "Review remaining guide text", false)
+            break
+        }
+        if item_stat(line) is .Some(goal) {
+            let met = stats.lookup(goal.name) is .Some(value) && value >= goal.amount
+            assess_line(mut result, line, met)
+        } else {
+            // Unstructured instructions require review unless the exact line is present.
+            assess_line(mut result, line, text.lines().contains(line))
+        }
+    }
+    result
+}
+
+priv fn gear_assessment(s: Session, row: Row) -> Assessment {
+    assess_item(row, worn_item(s, equipment_slot(row.title)))
+}
+
+priv fn copied_slot(kind: str) -> str {
+    match scan_label(kind) {
+        "helmets" => "Helmet",
+        "bodyarmours" => "Body Armour",
+        "belts" => "Belt",
+        "amulets" => "Amulet",
+        "rings" => "Ring 1",
+        "shields" | "foci" | "focuses" | "quivers" | "bucklers" => "Weapon 2",
+        "bows" | "crossbows" | "wands" | "staves" | "quarterstaves" | "sceptres" |
+        "onehandmaces" | "twohandmaces" | "onehandedswords" | "twohandedswords" |
+        "onehandswords" | "twohandswords" | "onehandaxes" | "twohandaxes" | "spears" |
+        "flails" | "daggers" | "claws" | "talismans" => "Weapon 1",
+        _ => equipment_slot(kind),
+    }
+}
+
+priv fn item_changes(old: str, next: str) -> str {
+    let before = item_stats(old)
+    let after = item_stats(next)
+    let keys: Vec<str> = []
+    for key in after.keys_view() { keys.push(key.clone()) }
+    for key in before.keys_view() { if !after.contains(key) { keys.push(key.clone()) } }
+    let changes: Vec<str> = []
+    for key in keys {
+        if key == "All Elemental Resistances %" { continue }
+        let a = before.get(key) ?? 0
+        let b = after.get(key) ?? 0
+        if old.is_empty() {
+            changes.push("$key   $b")
+        } else if (key == "Armour" || key == "Evasion" || key == "Energy Shield") &&
+            (!before.contains(key) || !after.contains(key)) {
+            let left = if before.contains(key) { "$a" } else { "?" }
+            let right = if after.contains(key) { "$b" } else { "?" }
+            changes.push("$key   $left → $right")
+        } else if b != a {
+            let sign = if b > a { "+" } else { "" }
+            changes.push("$key   $a → $b  ($sign${b - a})")
+        }
+    }
+    std.text.join(changes, "\n")
+}
+
+// Only accept the English, structured equipment clipboard format. Never echo
+// arbitrary clipboard contents and never change the character's snapshot.
+priv fn compare_item(s: Session, text: str) -> str {
+    if text.len() > 16384 || text.contains("\0") || !text.starts_with("Item Class: ") { return "" }
+    let lines = text.replace("\r", "").lines()
+    if lines.len() < 4 || !lines[1].starts_with("Rarity: ") || !lines.contains("--------") || lines[2].trim().is_empty() { return "" }
+    let slot = copied_slot(lines[0][12..lines[0].len()].trim())
+    if slot.is_empty() { return "" }
+    let candidate = std.text.join(lines.slice(1, lines.len()), "\n")
+    let rows: Vec<Row> = []
+    for i in 0..s.guide.sections.len() {
+        let section = s.guide.sections[i]
+        if section.title != "Gear" { continue }
+        rows = section.stages[pane_stage(s, i)].rows.clone()
+        break
+    }
+    let view = weapon_view(s, rows)
+    if slot.starts_with("Weapon ") && view.selected == 2 { slot.push(" Swap") }
+    let slots: Vec<str> = [slot.clone()]
+    if slot == "Ring 1" { slots.push("Ring 2") }
+    let output = short_text(item_name(candidate), 70)
+    for target in slots {
+        let old = worn_item(s, target)
+        let name = if old.is_empty() { "No linked item" } else { short_text(item_name(old), 55) }
+        output.push("\n$target · $name")
+        output = combine(output, "\n", item_changes(old, candidate))
+        for row in rows {
+            if !gear_active(s.saved, row) || equipment_slot(row.title) != target { continue }
+            let result = assess_item(row, candidate)
+            if result.total == 0 { continue }
+            let previous = gear_assessment(s, row)
+            let score = if old.is_empty() { "" } else { "${previous.matched} → " }
+            output.push("\nGuide  $score${result.matched}/${result.total}\n${short_text(result.details, 360)}")
+            break
+        }
+    }
+    output
+}

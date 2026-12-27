@@ -40,7 +40,7 @@ priv fn pane_stage(s: Session, i: u64) -> u64 {
     milestone_stage(s, i, saved % section.stages.len())
 }
 
-priv fn pane(box: u64, section: Section, stage: u64, book: GemBook) -> Pane needs { Gtk, std.mem.Arena } {
+priv fn pane(box: u64, section: Section, stage: u64, s: Session) -> Pane needs { Gtk, std.mem.Arena } {
     let skills = section.title == "Skills" || section.title == EQUIPPED
     Gtk.request(box, if skills { 300 } else { 230 }, -1)
     let top = Gtk.box_new(0, 8)
@@ -77,12 +77,12 @@ priv fn pane(box: u64, section: Section, stage: u64, book: GemBook) -> Pane need
     let rows = section.stages[stage].rows
     for i in 0..rows.len() {
         if skills {
-            skill_card(mut p, section.stages[stage], i, book)
+            skill_card(mut p, section.stages[stage], i, s.gems)
             continue
         }
         let row = rows[i]
         if section.title == "Gear" {
-            gear_card(mut p, row, i, book.gear)
+            gear_card(mut p, row, i, s.gems.gear, gear_assessment(s, row))
             continue
         }
         if section.title == "Notes" {
@@ -148,7 +148,7 @@ priv fn rebuild(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
         let groups: Vec<u64> = [0, 0, 0]
         for i in 0..sections.len() {
             let box = Gtk.box_new(1, 7)
-            ui.panes.push(pane(box, sections[i], pane_stage(s, i), s.gems))
+            ui.panes.push(pane(box, sections[i], pane_stage(s, i), s))
             if sections[i].title == "Notes" && sections.len() > 1 {
                 ui.notes.box = box
                 continue
@@ -206,6 +206,9 @@ priv fn refresh_pane(mut p: Pane, s: Session, i: u64) -> u64 needs { Gtk, std.me
         let inactive = hidden || (p.weapons != 0 && !gear_active(s.saved, rows[j]))
         if section.title == "Gear" {
             if inactive { p.inactive += 1 }
+            let key = "Gear/${p.stage}/$j"
+            if !inactive && s.record.checked.contains(key) { Gtk.show_one(p.resets[j]) }
+            else { Gtk.hide(p.resets[j]) }
             Gtk.sensitive(p.checks[j], if inactive { 0 } else { 1 })
             let item = Gtk.row(p.list, j.to_i32())
             if hidden { Gtk.hide(item) } else { Gtk.show_one(item) }

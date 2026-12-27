@@ -5,6 +5,7 @@ pub struct Loadout {
     pub label: str, pub rows: Vec<Row> = [], pub hashes: Vec<str> = [],
     // Keep item names before adding levels, quality and notes to the display text.
     pub names: Vec<str> = [],
+    pub equipment: Map<str, str> = Map.new(),
 }
 
 priv struct Snapshot {
@@ -55,7 +56,7 @@ priv fn character_snapshot(text: str) -> Snapshot fails { std.json.Bad, InvalidG
     }
     let current = if obj.get_field("current")? is .Some(value) { value.as_bool()? } else { false }
     let skills = obj.field("skills")?
-    let gems = Loadout { label: "Character snapshot" }
+    let gems = Loadout { label: "Character snapshot", equipment: character_gear(obj)? }
     if obj.get_field("passives")? is .Some(tree) && tree.get_field("hashes")? is .Some(hashes) {
         let values = hashes
         while values.next_elem()? is .Some(value) {
@@ -90,6 +91,7 @@ priv fn pob_snapshot(text: str, name: str) -> Option<Snapshot> {
     let nodes = elements(text) ?? return .None
     let gems = Loadout { label: "PoB snapshot" }
     for id in nodes[0].children {
+        if nodes[id].tag == "Items" { gems.equipment = pob_equipment(nodes, id) ?? return .None }
         if nodes[id].tag != "Skills" { continue }
         let sets = groups(nodes, id, "SkillSet")
         let selected = nodes[id].attrs.get("activeSkillSet") ?? ""
@@ -133,4 +135,77 @@ priv fn parse_snapshot(text: str, character: str) -> Option<Snapshot> {
     if input.starts_with("<") { return pob_snapshot(input, character) }
     let bytes = decode(input) ?? return .None
     pob_snapshot(std.text.from_utf8(bytes) ?? return .None, character)
+}
+
+// Ignore inventory and stash items even if they are better matches for the guide.
+priv fn character_gear(obj: std.json.Cursor) -> Map<str, str> fails { std.json.Bad, InvalidGuide } {
+    let result = Map.new<str, str>()
+    let .Some(list) = obj.get_field("equipment")? else { return result }
+    while list.next_elem()? is .Some(item) {
+        let slot = equipment_slot(field_text(item, "inventoryId")?)
+        if slot.is_empty() { continue }
+        if result.contains(slot) { fail InvalidGuide {} }
+        let name = field_text(item, "name")?
+        let base = field_text(item, "baseType")?
+        if base.is_empty() { base = field_text(item, "typeLine")? }
+        if name.is_empty() && base.is_empty() { fail InvalidGuide {} }
+        let rarity = field_text(item, "rarity")?
+        if rarity.is_empty() { rarity = "Item" }
+        let text = "Rarity: $rarity\n${combine(name, "\n", base)}"
+        if item.get_field("properties")? is .Some(properties) {
+            let props = properties
+            while props.next_elem()? is .Some(prop) {
+                let key = field_text(prop, "name")?
+                if key != "Armour" && key != "Evasion Rating" && key != "Energy Shield" { continue }
+                let .Some(values) = prop.get_field("values")? else { continue }
+                let .Some(pair) = values.next_elem()? else { continue }
+                if pair.next_elem()? is .Some(value) {
+                    text.push("\n$key: ${value.as_str()?}")
+                }
+            }
+        }
+        for key in ["implicitMods", "explicitMods", "runeMods", "enchantMods", "craftedMods", "fracturedMods", "desecratedMods"] {
+            let .Some(mods) = item.get_field(key)? else { continue }
+            while mods.next_elem()? is .Some(line) {
+                let mod = line.as_str()?
+                if mod.contains("\0") || mod.len() > 1024 { fail InvalidGuide {} }
+                text.push("\n$mod")
+                if text.len() > 16384 { fail InvalidGuide {} }
+            }
+        }
+        if text.len() > 16384 { fail InvalidGuide {} }
+        result.insert(move slot, move text)
+    }
+    result
+}
+
+// PoB stores all sets' items together. Resolve slot references only in the selected set.
+priv fn pob_equipment(nodes: Vec<Element>, id: u64) -> Option<Map<str, str>> {
+    let result = Map.new<str, str>()
+    let items = Map.new<str, u64>()
+    for child in nodes[id].children {
+        if nodes[child].tag != "Item" { continue }
+        let key = (nodes[child].attrs.get("id") ?? "")
+        if items.contains(key) || key.is_empty() { return .None }
+        items.insert(move key, child)
+    }
+    let selected = (nodes[id].attrs.get("activeItemSet") ?? "")
+    let sets = groups(nodes, id, "ItemSet")
+    let matched = false
+    for set in sets {
+        if sets.len() > 1 && (selected.is_empty() || (nodes[set].attrs.get("id") ?? "") != selected) { continue }
+        if matched { return .None }
+        matched = true
+        for child in nodes[set].children {
+            if nodes[child].tag != "Slot" { continue }
+            let slot = equipment_slot((nodes[child].attrs.get("name") ?? ""))
+            let key = (nodes[child].attrs.get("itemId") ?? "")
+            if slot.is_empty() || key.is_empty() || key == "0" { continue }
+            let item = items.get(key) ?? return .None
+            let body = nodes[item].body.trim()
+            if result.contains(slot) || body.is_empty() || body.len() > 16384 { return .None }
+            result.insert(move slot, move body)
+        }
+    }
+    if matched { .Some(move result) } else { .None }
 }
