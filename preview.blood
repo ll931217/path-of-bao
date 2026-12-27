@@ -1,0 +1,140 @@
+namespace bao
+
+// Resolve identical class or guide variants in hover, search and route summaries.
+priv fn passive_text(point: TreePoint, base: str, path: Route, rows: Vec<Row>) -> (str, str) {
+    let index = path.plan.get(point.id) ?? rows.len()
+    for variant in point.variants {
+        if variant.base == base || (index < rows.len() && !variant.id.is_empty() && rows[index].node == variant.id) {
+            return (variant.name.clone(), if variant.effects.is_empty() { point.effects.clone() } else { variant.effects.clone() })
+        }
+    }
+    (point.name.clone(), point.effects.clone())
+}
+
+priv fn shared_point(row: Row) -> bool {
+    !row.detail.starts_with("Refund") && !row.detail.starts_with("Reassign") && !row.detail.contains("Weapon set ")
+}
+
+priv fn shared_id(id: str, path: Route, rows: Vec<Row>) -> bool {
+    let index = path.plan.get(id) ?? return true
+    shared_point(rows[index])
+}
+
+// One shortest route from a lit node. Tied paths are illustrative only.
+priv fn preview_path(tree: Map<str, TreePoint>, path: Route, rows: Vec<Row>, target: str, planned: bool) -> Vec<str> {
+    let .Some(goal) = tree.lookup(target) else { return [] }
+    if goal.start || path.lit.contains(target) || !shared_id(target, path, rows) { return [] }
+    if planned && !path.plan.contains(target) { return [] }
+    let toward = Map.new<str, str>()
+    toward.insert(target.clone(), "")
+    let queue: Vec<str> = [target.clone()]
+    let index: u64 = 0
+    while index < queue.len() {
+        let id = queue[index].clone()
+        index += 1
+        let .Some(point) = tree.lookup(id) else { continue }
+        for link in point.links {
+            if toward.contains(link) || !shared_id(link, path, rows) { continue }
+            let .Some(other) = tree.lookup(link) else { continue }
+            if other.ascendancy != goal.ascendancy { continue }
+            if path.lit.contains(link) {
+                let route: Vec<str> = []
+                let next = id.clone()
+                while !next.is_empty() {
+                    route.push(next.clone())
+                    next = toward.get(next) ?? return []
+                }
+                return route
+            }
+            if other.start || (planned && !path.plan.contains(link)) { continue }
+            toward.insert(link.clone(), id.clone())
+            queue.push(link.clone())
+        }
+    }
+    []
+}
+
+// Continue the branch in guide order from the real recommendation.
+priv fn preview_next(tree: Map<str, TreePoint>, path: Route, rows: Vec<Row>, asc: bool, limit: u64) -> Vec<str> {
+    let steps: Vec<str> = []
+    let next = if asc { path.ascend } else { path.next }
+    if next < 0 || limit == 0 { return steps }
+    let .Some(first) = tree.lookup(rows[next.to_u64()].node) else { return steps }
+    if !shared_point(rows[next.to_u64()]) { return steps }
+    steps.push(first.id.clone())
+    while steps.len() < limit {
+        let last = steps[steps.len() - 1]
+        let candidate = ""
+        for i in 0..rows.len() {
+            if path.checked[i] || !shared_point(rows[i]) { continue }
+            let .Some(point) = tree.lookup(rows[i].node) else { continue }
+            if point.ascendancy != asc || steps.contains(point.id) || point.start { continue }
+            if point.links.contains(last) { candidate = point.id.clone(); break }
+            if !candidate.is_empty() { continue }
+            for link in point.links {
+                if steps.contains(link) || (path.lit.contains(link) && shared_id(link, path, rows)) {
+                    candidate = point.id.clone()
+                    break
+                }
+            }
+        }
+        if candidate.is_empty() { break }
+        steps.push(move candidate)
+    }
+    steps
+}
+
+// Combine only flat and additive integer modifiers with identical suffixes.
+priv fn additive_effect(text: str) -> Option<(i64, str)> {
+    let end = text.find(" ") ?? return .None
+    if end < 2 || end > 10 { return .None }
+    let percent = text.byte(end - 1) == 37
+    let signed = text.starts_with("+")
+    let rest = text[end..text.len()]
+    if !(signed && rest.starts_with(" to ")) && !(percent && (rest.starts_with(" increased ") || rest.starts_with(" reduced "))) { return .None }
+    let start: u64 = if signed { 1 } else { 0 }
+    let stop = if percent { end - 1 } else { end }
+    if start >= stop { return .None }
+    let amount = std.num.parse_u64(text[start..stop]) ?? return .None
+    .Some((amount.to_i64(), text[stop..text.len()].clone()))
+}
+
+priv fn preview_effects(s: Session, path: Route, rows: Vec<Row>, ids: Vec<str>) -> str {
+    let sum = Map.new<str, i64>()
+    let lines: Vec<str> = []
+    for id in ids {
+        let .Some(point) = s.tree.lookup(id) else { continue }
+        let (_, effects) = passive_text(point, s.guide.base, path, rows)
+        for line in effects.lines() {
+            if line.is_empty() { continue }
+            if additive_effect(line) is .Some(pair) {
+                let (value, key) = pair
+                let total = value + (sum.get(key) ?? 0)
+                sum.insert(move key, total)
+            } else { lines.push(line.clone()) }
+        }
+    }
+    for key in sum.keys_view() {
+        let total = sum.get(key) ?? continue
+        let sign = if key.starts_with(" to ") || key.starts_with("% to ") { "+" } else { "" }
+        lines.push("$sign$total$key")
+    }
+    std.text.join(lines, " · ")
+}
+
+priv fn preview_cost(s: Session, path: Route, rows: Vec<Row>, point: TreePoint) -> str {
+    if point.start || path.lit.contains(point.id) || !shared_id(point.id, path, rows) { return "" }
+    let ids = preview_path(s.tree, path, rows, point.id, true)
+    let alternative = preview_path(s.tree, path, rows, point.id, false)
+    if alternative.is_empty() { return "" }
+    let cost = if ids.is_empty() { alternative.len() } else { ids.len() }
+    let noun = if point.ascendancy { "ascendancy point" } else { "point" }
+    if cost != 1 { noun.push("s") }
+    let title = if ids.is_empty() { "Outside guide · ${alternative.len()} $noun" } else { "Guide · ${ids.len()} $noun" }
+    if !ids.is_empty() && alternative.len() < ids.len() {
+        title.push(" · ${alternative.len()} via off-plan nodes")
+    }
+    if ids.is_empty() { ids = move alternative }
+    if ids.len() > 1 { title = combine(title, "\n", short_text(preview_effects(s, path, rows, ids), 210)) }
+    title
+}

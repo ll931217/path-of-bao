@@ -1,0 +1,81 @@
+namespace bao
+
+priv fn preview_fixture() -> Session {
+    let s = Session { saved: Saved {} }
+    s.guide.base = "Druid"
+    s.tree.insert("r", TreePoint { id: "r", start: true, classes: ["Druid"], links: ["a", "x"] })
+    s.tree.insert("x", TreePoint { id: "x", name: "Attack", links: ["r", "c"] })
+    s.tree.insert("a", TreePoint { id: "a", name: "Damage", links: ["r", "b"], effects: "5% increased Damage\n+5 to Strength" })
+    s.tree.insert("b", TreePoint { id: "b", name: "Power", links: ["a", "c"], effects: "+5 to Strength" })
+    s.tree.insert("c", TreePoint { id: "c", name: "Speed", links: ["b", "x"], variants: [
+        PassiveVariant { id: "9", base: "Druid", name: "Melee", effects: "5% increased Damage\n2% more Attack Speed" }
+    ] })
+    s.tree.insert("asc", TreePoint { id: "asc", name: "Attack", ascendancy: true, links: ["r"] })
+    s.tree.insert("0_4/x", TreePoint { id: "0_4/x", name: "Attack" })
+    s.tree.insert("9", s.tree.get("c") ?? return s)
+    s.guide.sections.push(Section { title: "Passives", stages: [Stage { title: "Start", rows: [
+        Row { title: "Melee", node: "9" },
+        Row { title: "Damage", node: "a" },
+        Row { title: "Power", node: "b" },
+        Row { title: "Wisdom", node: "d", detail: "Refund · #d" }
+    ] }] })
+    s
+}
+
+test "preview starts at Next and distinguishes off-plan shortcuts and additive effects" {
+    let s = preview_fixture()
+    let path = route(s, 0, 0)
+    let rows = s.guide.sections[0].stages[0].rows
+    let point = s.tree.get("c") ?? TreePoint {}
+    assert preview_path(s.tree, path, rows, "c", true) == ["a", "b", "c"]
+    assert preview_path(s.tree, path, rows, "c", false) == ["x", "c"]
+    let cost = preview_cost(s, path, rows, point)
+    assert cost.contains("3 points") && cost.contains("2 via off-plan") && cost.contains("10% increased Damage")
+    assert cost.contains("+10 to Strength") && cost.contains("2% more Attack Speed")
+    assert additive_effect("3% more Attack Speed").is_none()
+    assert additive_effect("3.5% increased Damage").is_none()
+    assert preview_next(s.tree, path, rows, false, 2) == ["a", "b"]
+    assert preview_next(s.tree, path, rows, false, 10) == ["a", "b", "c"]
+    assert s.record.checked.is_empty()
+}
+
+test "passive search respects variant effects, aliases, layer and version" {
+    let s = preview_fixture()
+    let path = route(s, 0, 0)
+    let rows = s.guide.sections[0].stages[0].rows
+    assert search_passives(s, path, rows, "9", "attack") == ["c", "x"]
+    assert search_passives(s, path, rows, "a", "melee") == ["c"]
+    assert search_passives(s, path, rows, "asc", "attack") == ["asc"]
+    assert preview_path(s.tree, path, rows, "asc", false).is_empty()
+    assert preview_summary(TreeView { path }, s, rows).contains("Refund (1) · Wisdom")
+}
+
+test "preview excludes ambiguous weapon-set points and never allocates them" {
+    let s = preview_fixture()
+    s.guide.sections[0].stages[0].rows[2].detail = "Allocate · Weapon set 2"
+    let path = route(s, 0, 0)
+    let rows = s.guide.sections[0].stages[0].rows
+    assert preview_next(s.tree, path, rows, false, 3) == ["a"]
+    assert preview_path(s.tree, path, rows, "c", true).is_empty()
+    assert preview_path(s.tree, path, rows, "b", false).is_empty()
+    assert s.record.checked.is_empty()
+}
+
+test "GTK preview can switch between next 3 and off without moving the selection" {
+    provide { std.sys.Host, Gtk, std.mem.Arena } {
+        if (std.sys.Env.var("BAO_TEST_X11") ?? "") != "1" { return }
+        Gtk.backends(c"x11")
+        assert Gtk.init(0, 0) != 0
+        let window = Gtk.window(0)
+        defer { Gtk.destroy(window) }
+        let s = preview_fixture()
+        let t = TreeView { preview: preview_controls(window), path: route(s, 0, 0), focus: 1 }
+        let rows = s.guide.sections[0].stages[0].rows
+        Gtk.choose(t.preview.length, 1)
+        preview_input(mut t, s, rows)
+        assert t.preview.steps == ["a", "b", "c"] && t.focus == 1
+        Gtk.choose(t.preview.length, 0)
+        preview_input(mut t, s, rows)
+        assert t.preview.steps.is_empty() && t.focus == 1
+    }
+}

@@ -32,15 +32,7 @@ priv fn tip_escape(value: str) -> str {
 priv fn passive_tooltip(point: TreePoint, base: str, path: Route, rows: Vec<Row>) -> str {
     let index = path.plan.get(point.id) ?? rows.len()
     let planned = index < rows.len()
-    let title = point.name.clone()
-    let effects = point.effects.clone()
-    for variant in point.variants {
-        if variant.base == base || (planned && !variant.id.is_empty() && rows[index].node == variant.id) {
-            title = variant.name.clone()
-            if !variant.effects.is_empty() { effects = variant.effects.clone() }
-            break
-        }
-    }
+    let (title, effects) = passive_text(point, base, path, rows)
     let kind = if point.start { "START" } else if point.keystone { "KEYSTONE" }
         else if point.notable { "NOTABLE" } else { "PASSIVE" }
     if point.ascendancy { kind = "ASCENDANCY · $kind" }
@@ -99,7 +91,10 @@ priv fn update_hover(mut t: TreeView, s: Session, rows: Vec<Row>) needs { Gtk, s
     let box = styled(Gtk.box_new(1, 0), c"hud")
     let title = label(box, "", "", true)
     Gtk.width(title, std.num.clamp((t.width - 80) / 14, 24, 52))
-    Gtk.markup(title, ctext(passive_tooltip(point, s.guide.base, t.path, rows)))
+    let text = passive_tooltip(point, s.guide.base, t.path, rows)
+    let cost = preview_cost(s, t.path, rows, point)
+    if !cost.is_empty() { text.push("\n<span foreground='#ffc976'>${tip_escape(cost)}</span>") }
+    Gtk.markup(title, ctext(text))
     Gtk.show(box)
     let minimum: i32 = 0
     let width: i32 = 0

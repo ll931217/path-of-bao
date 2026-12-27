@@ -1,6 +1,7 @@
 namespace bao
 
 priv struct TreeView {
+    preview: RoutePreview = RoutePreview {},
     hover: TreeHover = TreeHover {},
     controls: TreeControls = TreeControls {},
     layer: u64 = 0, canvas: u64 = 0, drawing: u64 = 0, scroll: u64 = 0,
@@ -24,6 +25,7 @@ priv fn tree_view(parent: u64, scroll: u64) -> TreeView needs { Gtk, std.mem.Are
     let ascend = Gtk.toggle(c"ASCENDANCY")
     let mark = styled(Gtk.toggle(c"MARK TAKEN"), c"primary")
     for button in [jump, ascend, mark] { Gtk.add(bar, button) }
+    let preview = preview_controls(parent)
     let canvas = styled(Gtk.event_box(), c"tree")
     let layer = Gtk.overlay()
     Gtk.add(layer, Gtk.box_new(1, 0))
@@ -46,13 +48,13 @@ priv fn tree_view(parent: u64, scroll: u64) -> TreeView needs { Gtk, std.mem.Are
     Gtk.add(lower, show_list)
     Gtk.pack(parent, scroll, 1, 1, 0)
     Gtk.add(parent, lower)
-    TreeView { controls: navigation, layer, canvas, scroll, cue, name, tip, mark, undo, jump, ascend, zoom, show_list }
+    TreeView { preview, controls: navigation, layer, canvas, scroll, cue, name, tip, mark, undo, jump, ascend, zoom, show_list }
 }
 
 priv fn tree_mode(t: TreeView) needs { Gtk } {
     let list = Gtk.active(t.show_list) != 0
-    if list { Gtk.hide(t.canvas); Gtk.show(t.scroll) }
-    else { Gtk.hide(t.scroll); Gtk.show(t.canvas) }
+    if list { Gtk.hide(t.preview.bar); Gtk.hide(t.canvas); Gtk.show(t.scroll) }
+    else { Gtk.show(t.preview.bar); Gtk.hide(t.scroll); Gtk.show(t.canvas) }
     for button in [t.zoom, t.controls.plus, t.controls.minus, t.controls.center] {
         Gtk.sensitive(button, if list { 0 } else { 1 })
     }
@@ -93,6 +95,7 @@ priv fn refresh_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gt
         t.controls.manual = false
         t.controls.dirty = true
     }
+    t.preview.choice = -1
     t.focus = focus
     t.path = move path
 }
@@ -192,14 +195,19 @@ priv fn tree_picture(t: TreeView, s: Session, id: str, asc: bool, mut dots: Map<
             if other <= key { continue }
             let e = dots.get(other) ?? continue
             let planned = d.planned && e.planned
-            let color = if d.lit && e.lit { "#dc1f3a" } else if planned { "#aeaeae" } else { "#292929" }
+            let future = (t.preview.steps.contains(key) && (e.lit || t.preview.steps.contains(other))) ||
+                (d.lit && t.preview.steps.contains(other))
+            let color = if future { "#ffc976" } else if d.lit && e.lit { "#dc1f3a" } else if planned { "#aeaeae" } else { "#292929" }
             let weight: i32 = if !planned { 1 } else if full { 2 } else { 3 }
             let line = "<path d='M${d.x} ${d.y} L${e.x} ${e.y}' stroke='$color' stroke-width='$weight'/>"
             if planned { edges.push(line) } else { svg.push(line) }
         }
         let pos = "cx='${d.x}' cy='${d.y}'"
         let ink = if d.lit { "#dc1f3a" } else if d.planned { "#fafafa" } else { "#424242" }
-        let fill = if d.lit { "#dc1f3a" } else { "#101010" }
+        if !t.preview.hits.is_empty() && t.preview.hits[t.preview.at] == key {
+            halo.push("<circle $pos r='${d.radius + 17}' stroke='#58d9fb' fill='none' stroke-width='3'/>")
+        }
+        let fill = if t.preview.steps.contains(key) { "#ffc976" } else if d.lit { "#dc1f3a" } else { "#101010" }
         let stroke: i32 = if d.planned && !full { 3 } else { 1 }
         nodes.push("<circle $pos r='${d.radius}' fill='$fill' stroke='$ink' stroke-width='$stroke'/>")
         if d.planned && !full && d.radius >= 10 { nodes.push("<circle $pos r='${d.radius - 5}' fill='none' stroke='#fafafa'/>") }
@@ -224,6 +232,7 @@ priv fn paint_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gtk,
     let w = Gtk.allocated_w(t.canvas)
     let h = Gtk.allocated_h(t.canvas)
     handle_controls(mut t)
+    preview_input(mut t, s, s.guide.sections[i].stages[stage].rows)
     update_hover(mut t, s, s.guide.sections[i].stages[stage].rows)
     let overview = Gtk.active(t.zoom) != 0
     if w < 100 || h < 100 || (!t.controls.dirty && w == t.width && h == t.height && overview == t.overview) { return }
