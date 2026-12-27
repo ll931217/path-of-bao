@@ -2,6 +2,8 @@
 
 Follow a Path of Building guide in a click-through GTK overlay on Linux with i3 and X11. The application and its tests are written in [Blood](https://github.com/anomalyco/blood). One native executable decodes guides locally, manages files and calls GTK3, Xlib, XCB and Tesseract directly. The overlay never reads game memory or sends game input.
 
+![Path of Bao manager showing skill links, gear checks and the passive route for a sample Stormweaver build](assets/screenshots/manager.png)
+
 ## Run
 
 On Arch, install `clang`, `gtk3`, `librsvg`, `fontconfig`, `libx11`, `libxcb`, `libxext`, `tesseract`, `tesseract-data-eng` and `curl`. Install [Blood](https://github.com/anomalyco/blood#get-started) and ensure `blood` is on PATH. The manifest pins 0.0.22.
@@ -48,6 +50,8 @@ Choose **Show Notes** beside the build title to read the author's notes in a res
 - Spend the point in game and leave the tree open. The overlay updates when the client confirms the allocation. For manual tracking, click **Mark taken** or press **Ctrl+Alt+Enter** with Passives focused in the HUD. To correct a manual check, select the node and choose **Undo**, or toggle it in **List**.
 - The app uses guide order to choose among connected candidates. A PoB export can contain a final set of nodes without an author-specified leveling order. Review refunds, weapon-set changes and disconnected nodes in **List**. The app never spends a point for you.
 
+![Passives HUD with a red ring around Elemental Force, the next point above Elemental Damage](assets/screenshots/passives-hud.png)
+
 ### Track new points without reopening the tree
 
 1. Select your character, build and passive stage. After a detected login, confirm your character using **C** in game or the character picker. Passive notices do not include your character name.
@@ -91,6 +95,8 @@ The PoE2 logs tested here recorded passive changes but provided no reliable gem 
 ### Compare skill links
 
 The top **Skills** pane and HUD group links under the active skill. **BUILD** shows the selected guide stage. **SCAN** shows the latest visible sockets. **EXPORT** comes from the linked character file. Hover the active icon or an individual support in the manager for its name, source, available levels, quality, notes and cached description. Scans cannot determine support tiers. The HUD stays click-through and keeps the text list.
+
+![Skills HUD showing a partial match for Orb of Storms. The scan found Shock Conduction but missed Lightning Exposure.](assets/screenshots/skills-hud.png)
 
 The five recessed positions per line show the layout only. An unfilled position makes no claim about how many sockets are unlocked in game. Longer lists continue on another line.
 
