@@ -195,7 +195,9 @@ priv fn passive_hint(s: Session, row: Row, path: Route) -> str {
     let .Some(point) = s.tree.lookup(row.node) else { return row.detail.clone() }
     let hint = row.detail.clone()
     if path.next != s.row.to_i32() && path.ascend != s.row.to_i32() { return hint }
+    let adjacent = point.links.contains(path.anchor) && path.lit.contains(path.anchor)
     for id in point.links {
+        if adjacent && id != path.anchor { continue }
         if !path.lit.contains(id) { continue }
         let .Some(from) = s.tree.lookup(id) else { continue }
         if from.ascendancy != point.ascendancy { continue }
@@ -224,6 +226,20 @@ priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checke
     if p.image != 0 { Gtk.destroy(p.image); p.image = 0 }
     Gtk.hide(p.map)
     let counter = "$after / ${stage.rows.len()}"
+    let title = row.title.clone()
+    if s.record.section == "Gear" {
+        let weapons = weapon_view(s, stage.rows)
+        title = gear_heading(row, gear_face(row))
+        counter = "$checked / $total"
+        if !gear_active(s.saved, row) { mark = "Outside level range · " }
+        upcoming = "End of stage"
+        for i in after..stage.rows.len() {
+            let next = stage.rows[i]
+            if !gear_visible(s.saved, weapons, next) || !gear_active(s.saved, next) { continue }
+            upcoming = "NEXT   →   ${gear_heading(next, gear_face(next))}"
+            break
+        }
+    }
     if s.record.section == "Skills" {
         counter = "$checked / $total"
         let state = skill_state(s.record, stage, s.stage, s.row)
@@ -255,7 +271,7 @@ priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checke
     Gtk.text(p.section, ctext(if s.record.section == EQUIPPED { "SKILLS" } else { std.text.ascii_upper_str(s.record.section) }))
     Gtk.text(p.counter, ctext(counter))
     Gtk.text(p.stage, ctext("${stage.title}  /  ${hud_identity(s)}"))
-    Gtk.text(p.title, ctext("$mark${row.title}"))
+    Gtk.text(p.title, ctext("$mark$title"))
     let detail = if s.record.section == "Passives" { passive_hint(s, row, path) } else { row.detail.clone() }
     if !stage.links.is_empty() {
         let lines: Vec<str> = []

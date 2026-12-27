@@ -1,7 +1,7 @@
 namespace bao
 
-priv fn gem_picture(book: GemBook, key: str) -> u64 needs { Gtk } {
-    let .Some(encoded) = book.icons.lookup(key) else { return 0 }
+priv fn cached_picture(icons: Map<str, str>, key: str) -> u64 needs { Gtk } {
+    let .Some(encoded) = icons.lookup(key) else { return 0 }
     if encoded.len() > 16384 { return 0 }
     let bytes = std.enc.base64_decode_vec(encoded, .Standard) ?? return 0
     // Only accept the cache builder's thumbnail size before invoking the decoder.
@@ -39,7 +39,7 @@ priv fn gem_widget(book: GemBook, info: GemInfo, gem: GemSlot, source: str, supp
     Gtk.add(target, rim)
     Gtk.valign(target, 3)
     Gtk.halign(target, 3)
-    let image = gem_picture(book, info.icon)
+    let image = cached_picture(book.icons, info.icon)
     let face = if image != 0 { image } else { styled(Gtk.label(ctext(gem_initials(info.name))), c"gem-initials") }
     Gtk.request(face, 32, 32)
     if gem.mark.is_empty() { Gtk.add(rim, face) }

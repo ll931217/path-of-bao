@@ -62,8 +62,7 @@ priv fn tree_mode(t: TreeView) needs { Gtk } {
 priv fn refresh_tree(mut t: TreeView, s: Session, i: u64, stage: u64) needs { Gtk, std.mem.Arena } {
     let rows = s.guide.sections[i].stages[stage].rows
     let path = route(s, i, stage)
-    let focus = if i == s.section { s.row } else if path.next >= 0 { path.next.to_u64() }
-        else if path.ascend >= 0 { path.ascend.to_u64() } else { 0 }
+    let focus = if i == s.section { s.row } else { route_focus(path, 0) }
     let row = rows[focus]
     if s.record.scan_added.is_empty() { Gtk.hide(t.undo) } else { Gtk.show(t.undo) }
     let taken = path.checked[focus]

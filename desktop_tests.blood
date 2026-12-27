@@ -158,6 +158,32 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
         update_view(mut ui, s)
         assert Gtk.visible(ui.notes.box) != 0
         for (key, pixels) in sizes { assert Gtk.divider(ui.splitters.get(key)?) == pixels }
+        let weapons = r#"{"name":"Swap","inventory_slots":[{"inventory_id":"Offhand1","level_interval":[1,10]},{"inventory_id":"Weapon1","level_interval":[11,100],"additional_text":"Forge Maul"},{"inventory_id":"Weapon2","additional_text":"Changeling Talisman"}]}"#
+        s.saved.character = "Fighter"
+        s.saved.profiles.insert("Fighter", Character { level: 10 })
+        assert import_guide(mut ui, mut s, weapons, Map.new())
+        assert Gtk.visible(Gtk.row(ui.panes[0].list, 2)) == 0
+        assert pane_total(ui.panes[0]) == 1
+        Gtk.set_checked(ui.panes[0].checks[0], 1)
+        assert select_row(ui, mut s, "") && done(s, 0)
+        s.saved.profiles.insert("Fighter", Character { level: 11 })
+        focus_current_gear(mut s)
+        update_view(mut ui, s)
+        assert s.row == 1 && pane_total(ui.panes[0]) == 1 && !ui.panes[0].marked[0]
+        Gtk.set_checked(ui.panes[0].checks[1], 1)
+        assert select_row(ui, mut s, "") && done(s, 1)
+        update_view(mut ui, s)
+        assert Gtk.visible(Gtk.row(ui.panes[0].list, 0)) == 0
+        assert Gtk.visible(Gtk.row(ui.panes[0].list, 1)) != 0
+        Gtk.choose(ui.panes[0].weapons, 1)
+        assert select_row(ui, mut s, "") && s.row == 2
+        update_view(mut ui, s)
+        assert Gtk.visible(Gtk.row(ui.panes[0].list, 1)) == 0
+        assert Gtk.visible(Gtk.row(ui.panes[0].list, 2)) != 0
+        navigate(mut s, "Down")
+        assert s.row == 2 && !done(s, 2)
+        Gtk.choose(ui.panes[0].weapons, 0)
+        assert select_row(ui, mut s, "") && s.row == 1 && done(s, 1)
         // Exercise profile switching on the same display and key grab.
         let tmp = std.r#test.TempDir.with_prefix("bao-picker")?
         defer { std.r#test.TempDir.close_quiet(move tmp) }

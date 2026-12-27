@@ -99,6 +99,18 @@ priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk } 
             select_section(mut s, i)
             return true
         }
+        if p.weapons != 0 && Gtk.visible(p.weapons) != 0 {
+            let choice = Gtk.choice(p.weapons)
+            if choice >= 0 && choice != p.weapon_choice {
+                s.record.positions.insert("Gear/weapon-set", choice.to_u64() + 1)
+                if i != s.section { select_section(mut s, i) }
+                let rows = s.guide.sections[i].stages[s.stage].rows
+                for j in 0..rows.len() {
+                    if rows[j].weapon_set == choice.to_u64() + 1 && gear_active(s.saved, rows[j]) { s.row = j; break }
+                }
+                return true
+            }
+        }
         let stage = Gtk.choice(p.stages)
         if stage >= 0 && stage.to_u64() != p.stage {
             if i != s.section { select_section(mut s, i) }

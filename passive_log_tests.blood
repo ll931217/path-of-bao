@@ -83,7 +83,7 @@ test "native IDs follow the active guide only and skip ambiguous weapon sets" {
     assert bind_passives(mut t, s, 1, true)
     let changes: Vec<PassiveChange> = [PassiveChange { id: "attack_2", taken: true }, PassiveChange { id: "attack_3", taken: true }, PassiveChange { id: "attack_4", taken: true }]
     assert apply_passives(mut s, changes, false)
-    assert s.section == 1 && done(s, 1) && s.record.checked.len() == 1
+    assert s.section == 1 && s.row == 1 && done(s, 1) && s.record.checked.len() == 1
     activate(mut s, move guide, "two")
     assert bind_passives(mut t, s, 1, true)
     assert s.record.checked.is_empty()
@@ -91,4 +91,20 @@ test "native IDs follow the active guide only and skip ambiguous weapon sets" {
     assert bind_passives(mut t, s, 1, true)
     s.saved.character = ""
     assert !apply_passives(mut s, changes, false)
+}
+
+test "follow continues from the latest allocation instead of an older open branch" {
+    let s = Session { saved: Saved { character: "Hero" } }
+    s.tree.insert("0", TreePoint { id: "0", start: true, classes: ["Druid"] })
+    s.tree.insert("1", TreePoint { id: "1", links: ["0"] })
+    s.tree.insert("2", TreePoint { id: "2", links: ["0", "3"] })
+    s.tree.insert("3", TreePoint { id: "3", links: ["2"] })
+    let guide = pob_guide(r#"<PathOfBuilding2><Build className="Druid"/><Tree><Spec nodes="1,2,3"/></Tree></PathOfBuilding2>"#, Map.new())?
+    activate(mut s, move guide, "branches")
+    assert s.row == 0
+    assert apply_passives(mut s, [PassiveChange { id: "2", taken: true }], false)
+    assert done(s, 1) && !done(s, 0)
+    assert route(s, 0, 0).next == 2 && s.row == 2
+    assert apply_passives(mut s, [PassiveChange { id: "3", taken: true }], false)
+    assert s.row == 0
 }

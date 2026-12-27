@@ -7,6 +7,8 @@ pub struct LevelRange { pub low: u64 = 0, pub high: u64 = 0 }
 @derive(std.Json)
 pub struct Row {
     pub title: str, pub detail: str = "", pub node: str = "", pub skill: str = "", pub supports: Vec<str> = [],
+    pub unique_item: bool = false,
+    pub weapon_set: u64 = 0,
     // Active gem first, followed by each support in socket order. Legacy rows and scans can omit this.
     pub gem_details: Vec<str> = [],
     pub ranges: Vec<LevelRange> = [],

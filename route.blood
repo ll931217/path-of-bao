@@ -7,6 +7,8 @@ priv struct Route {
     lit: Map<str, bool> = Map.new(),
     checked: Vec<bool> = [],
     locked: Vec<bool> = [],
+    latest: i32 = -1,
+    anchor: str = "",
     next: i32 = -1,
     ascend: i32 = -1,
     missing: u64 = 0,
@@ -62,7 +64,20 @@ priv fn route(s: Session, section: u64, stage: u64) -> Route {
             }
         }
     }
-    // A PoB spec is a set. Use file order only to break ties between reachable nodes.
+    // Checks are appended in allocation order. Ignore other stages and completed actions.
+    let prefix = "Passives/$stage/"
+    for offset in 0..s.record.checked.len() {
+        let key = s.record.checked[s.record.checked.len() - 1 - offset]
+        if !key.starts_with(prefix) { continue }
+        let i = std.num.parse_u64(key[prefix.len()..key.len()]) ?? continue
+        if i >= rows.len() || rows[i].detail.starts_with("Refund") || rows[i].detail.starts_with("Reassign") { continue }
+        path.latest = i.to_i32()
+        if s.tree.lookup(rows[i].node) is .Some(node) { path.anchor = node.id.clone() }
+        break
+    }
+    // Continue the current branch first. Guide order breaks ties and handles dead ends.
+    let nearby: i32 = -1
+    let nearby_ascend: i32 = -1
     for i in 0..rows.len() {
         if path.checked[i] || rows[i].detail.starts_with("Refund") || rows[i].detail.starts_with("Reassign") { continue }
         let .Some(node) = s.tree.lookup(rows[i].node) else { continue }
@@ -70,18 +85,28 @@ priv fn route(s: Session, section: u64, stage: u64) -> Route {
             if !path.lit.contains(id) { continue }
             if node.ascendancy {
                 if path.ascend < 0 { path.ascend = i.to_i32() }
-            } else if path.next < 0 { path.next = i.to_i32() }
-            break
+                if id == path.anchor && nearby_ascend < 0 { nearby_ascend = i.to_i32() }
+            } else {
+                if path.next < 0 { path.next = i.to_i32() }
+                if id == path.anchor && nearby < 0 { nearby = i.to_i32() }
+            }
         }
     }
+    if nearby >= 0 { path.next = nearby }
+    if nearby_ascend >= 0 { path.ascend = nearby_ascend }
     path
+}
+
+priv fn route_focus(path: Route, fallback: u64) -> u64 {
+    if path.next >= 0 { return path.next.to_u64() }
+    if path.ascend >= 0 { return path.ascend.to_u64() }
+    if path.latest >= 0 { return path.latest.to_u64() }
+    fallback
 }
 
 priv fn aim(mut s: Session) {
     if s.record.section != "Passives" { return }
-    let path = route(s, s.section, s.stage)
-    if path.next >= 0 { s.row = path.next.to_u64() }
-    else if path.ascend >= 0 { s.row = path.ascend.to_u64() }
+    s.row = route_focus(route(s, s.section, s.stage), s.row)
 }
 
 test "route follows connectivity and actual character allocations, not level or file order" {

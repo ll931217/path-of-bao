@@ -10,6 +10,49 @@ pub struct GearLink {
     pub inode: u64 = 0,
 }
 
+priv fn gear_active(saved: Saved, row: Row) -> bool {
+    let .Some(profile) = saved.profiles.get_view(saved.character) else { return true }
+    level_applies(row, 0, profile.level)
+}
+
+// Keep the original guide indices for checks, including hidden swap weapons.
+@derive(Copy)
+priv struct WeaponView { selected: u64 = 1, both: bool = false, preview: bool = false }
+
+priv fn weapon_view(s: Session, rows: Vec<Row>) -> WeaponView {
+    let main = false
+    let swap = false
+    for row in rows {
+        if row.weapon_set == 0 || !gear_active(s.saved, row) { continue }
+        if row.weapon_set == 1 { main = true } else { swap = true }
+    }
+    let prefer_swap = (s.record.positions.get("Gear/weapon-set") ?? 1) == 2
+    WeaponView { selected: if swap && (!main || prefer_swap) { 2 } else { 1 }, both: main && swap, preview: !main && !swap }
+}
+
+priv fn gear_visible(saved: Saved, view: WeaponView, row: Row) -> bool {
+    view.preview || row.weapon_set == 0 || (row.weapon_set == view.selected && gear_active(saved, row))
+}
+
+priv fn gear_available(s: Session, row: u64) -> bool {
+    let rows = s.guide.sections[s.section].stages[s.stage].rows
+    gear_active(s.saved, rows[row]) && gear_visible(s.saved, weapon_view(s, rows), rows[row])
+}
+
+priv fn focus_current_gear(mut s: Session) {
+    if s.record.section != "Gear" { return }
+    let rows = s.guide.sections[s.section].stages[s.stage].rows
+    let view = weapon_view(s, rows)
+    if gear_visible(s.saved, view, rows[s.row]) && gear_active(s.saved, rows[s.row]) { return }
+    let first = rows.len()
+    for i in 0..rows.len() {
+        if !gear_visible(s.saved, view, rows[i]) || !gear_active(s.saved, rows[i]) { continue }
+        if rows[s.row].weapon_set != 0 && rows[i].weapon_set != 0 { s.row = i; return }
+        if first == rows.len() { first = i }
+    }
+    if first < rows.len() { s.row = first }
+}
+
 priv fn focus_skills(mut s: Session, scan: bool) {
     for i in 0..s.guide.sections.len() {
         let title = s.guide.sections[i].title

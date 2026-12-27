@@ -11,10 +11,13 @@ priv struct GemInfo {
 priv struct GemBook {
     pub entries: Map<str, GemInfo> = Map.new(),
     pub icons: Map<str, str> = Map.new(),
+    pub gear: Map<str, str> = Map.new(),
 }
 
 priv fn read_gem_book() -> GemBook needs { std.sys.Fs, std.sys.Env } {
-    std.json.decode<GemBook>(read_private(true, "gem-art-v1.json")) ?? GemBook {}
+    let book = std.json.decode<GemBook>(read_private(true, "gem-art-v1.json")) ?? GemBook {}
+    book.gear = std.json.decode<Map<str, str>>(read_private(true, "gear-art-v1.json")) ?? Map.new()
+    book
 }
 
 priv fn gem_info(book: GemBook, name: str, support: bool, scan: bool) -> GemInfo {

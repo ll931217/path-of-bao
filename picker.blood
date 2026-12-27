@@ -197,6 +197,7 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
     let after = s.saved.profiles.get(s.saved.character) ?? Character {}
     if before.level != after.level && (name.is_empty() || name == s.saved.character) && !s.guide.sections.is_empty() {
         refresh_skill_levels(mut s)
+        focus_current_gear(mut s)
         clear_board(mut ui)
         if name.is_empty() {
             refresh_picker(mut ui.picker, s)

@@ -50,6 +50,7 @@ priv fn position(s: Session) -> str { "${s.record.section}/${s.stage}" }
 priv fn tracks_progress(section: str) -> bool { section != "Notes" && section != EQUIPPED }
 
 priv fn done(s: Session, row: u64) -> bool {
+    if s.record.section == "Gear" && !gear_available(s, row) { return false }
     if s.record.section == "Skills" {
         return skill_state(s.record, s.guide.sections[s.section].stages[s.stage], s.stage, row) == .Complete
     }
@@ -73,6 +74,7 @@ priv fn select_stage(mut s: Session, index: u64) {
     s.stage = index % s.guide.sections[s.section].stages.len()
     s.row = (s.record.positions.get(position(s)) ?? 0) % s.guide.sections[s.section].stages[s.stage].rows.len()
     focus_current_skill(mut s)
+    focus_current_gear(mut s)
     aim(mut s)
 }
 
@@ -161,12 +163,21 @@ priv fn navigate(mut s: Session, key: str) {
         "Left" => select_section(mut s, s.section + s.guide.sections.len() - 1),
         "Next" => select_stage(mut s, s.stage + 1),
         "Prior" => select_stage(mut s, s.stage + s.guide.sections[s.section].stages.len() - 1),
-        "Up" => s.row = (s.row + total - 1) % total,
-        "Down" => s.row = (s.row + 1) % total,
+        "Up" | "Down" => {
+            let step = if key == "Up" { total - 1 } else { 1 }
+            let rows = s.guide.sections[s.section].stages[s.stage].rows
+            let gear = s.record.section == "Gear"
+            let view = if gear { weapon_view(s, rows) } else { WeaponView {} }
+            for _ in 0..total {
+                s.row = (s.row + step) % total
+                if !gear || gear_visible(s.saved, view, rows[s.row]) { break }
+            }
+        },
         "Return" | "Auto" => {
             if s.record.section == "Skills" { return override_skill(mut s, key == "Auto") }
             if key == "Auto" || !tracks_progress(s.record.section) { return }
             if s.record.section == "Passives" && route(s, s.section, s.stage).locked[s.row] { return }
+            if s.record.section == "Gear" && !gear_available(s, s.row) { return }
             let id = "${position(s)}/${s.row}"
             if s.record.checked.contains(id) {
                 s.record.scan_added = s.record.scan_added.filter { entry => entry != id }

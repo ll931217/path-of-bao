@@ -89,7 +89,10 @@ def icon(url, cache):
         with Image.open(io.BytesIO(data), formats=["WEBP"]) as image:
             if max(image.size) > 512:
                 return ""
-            tile = image.convert("RGBA").resize((32, 32), Image.Resampling.LANCZOS)
+            rgba = image.convert("RGBA")
+            rgba.thumbnail((32, 32), Image.Resampling.LANCZOS)
+            tile = Image.new("RGBA", (32, 32))
+            tile.paste(rgba, ((32 - rgba.width) // 2, (32 - rgba.height) // 2))
             buffer = io.BytesIO()
             tile.save(buffer, format="PNG")
             return base64.b64encode(buffer.getvalue()).decode("ascii")
