@@ -59,7 +59,7 @@ priv fn open_file(mut ui: Manager, mut s: Session, path: str, names: Map<str, st
         return
     }
     if import_guide(mut ui, mut s, text, names) {
-        s.saved.origins.insert(s.digest.clone(), path.clone())
+        s.saved.origins.insert(s.digest.clone(), std.sys.Fs.resolve(path) ?? path.clone())
         Gtk.sensitive(ui.picker.refresh, 1)
         save_progress(ui, mut s)
     }
@@ -181,6 +181,10 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
         }
         return
     }
+    if ui.comparing_until > 0 && Gtk.now() >= ui.comparing_until {
+        ui.comparing_until = 0
+        if !s.guide.sections.is_empty() && !ui.picker.needs_identity { update_view(mut ui, s) }
+    }
     let key = poll_key(mut keys)
     if key == "g" {
         reset_panels(mut keys.panels)
@@ -188,6 +192,13 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
         return
     }
     if poll_panel(mut keys.panels) is .Some(target) {
+        if target == .Compare {
+            if keys.visible && !ui.picker.needs_identity && !s.guide.sections.is_empty() {
+                let result = compare_item(s, clipboard_text())
+                if !result.is_empty() && Gtk.visible(ui.window) != 0 { show_comparison(mut ui, result) }
+            }
+            return
+        }
         scan_game(mut ui, mut s, mut keys, names, target)
         return
     }

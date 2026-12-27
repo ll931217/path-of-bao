@@ -207,7 +207,7 @@ priv fn refresh_pane(mut p: Pane, s: Session, i: u64) -> u64 needs { Gtk, std.me
         if section.title == "Gear" {
             if inactive { p.inactive += 1 }
             let key = "Gear/${p.stage}/$j"
-            if !inactive && s.record.checked.contains(key) { Gtk.show_one(p.resets[j]) }
+            if !inactive && (s.record.checked.contains(key) || s.record.unchecked_gear.contains(key)) { Gtk.show_one(p.resets[j]) }
             else { Gtk.hide(p.resets[j]) }
             Gtk.sensitive(p.checks[j], if inactive { 0 } else { 1 })
             let item = Gtk.row(p.list, j.to_i32())
@@ -216,6 +216,7 @@ priv fn refresh_pane(mut p: Pane, s: Session, i: u64) -> u64 needs { Gtk, std.me
         }
         let enabled = if inactive { false } else if tree { p.tree.path.checked[j] }
             else if section.title == "Skills" { refresh_skill(mut p, s.record, section.stages[p.stage], j) }
+            else if section.title == "Gear" { gear_done(s, section.stages[p.stage], p.stage, j) }
             else { s.record.checked.contains("${section.title}/${p.stage}/$j") }
         if tree { Gtk.sensitive(p.checks[j], if p.tree.path.locked[j] { 0 } else { 1 }) }
         p.marked.push(enabled)

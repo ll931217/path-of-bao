@@ -12,7 +12,7 @@ priv fn pressed(bits: KeyBits, code: u8) -> bool {
 }
 
 @derive(Copy, Eq)
-priv enum ScanTarget { Manual, Character, Skills, Passives, SkillClick }
+priv enum ScanTarget { Manual, Character, Skills, Passives, SkillClick, Compare }
 
 priv struct PanelWatch {
     window: u64 = 0, game: bool = false,
@@ -52,8 +52,13 @@ priv fn panel_step(mut watch: PanelWatch, bits: KeyBits, now: i64) -> Option<Sca
     let escape = pressed(bits, watch.codes[5])
     let close = pressed(bits, watch.codes[6])
     let modified = false
+    let control = false
+    let other = false
     for i in 7..watch.codes.len() {
-        if pressed(bits, watch.codes[i]) { modified = true }
+        if pressed(bits, watch.codes[i]) {
+            modified = true
+            if i == 9 || i == 10 { control = true } else { other = true }
+        }
     }
     let was_held = watch.held
     watch.held = c || g || p
@@ -62,6 +67,20 @@ priv fn panel_step(mut watch: PanelWatch, bits: KeyBits, now: i64) -> Option<Sca
     if escape { watch.chat = false }
     if watch.chat || escape || enter || close || (watch.held && !was_held) {
         watch.skills = SkillWatch {}
+    }
+    if !watch.chat && !escape && !enter && !close && !other {
+        if c && control && !was_held && !g && !p {
+            watch.pending = .Compare
+            watch.due = now + 140_000
+            return .None
+        }
+        if watch.pending == .Compare && watch.due != 0 && !g && !p {
+            if now < watch.due { return .None }
+            let fresh = now - watch.due <= 250_000
+            watch.due = 0
+            if fresh { return .Some(.Compare) }
+            return .None
+        }
     }
     if watch.chat || escape || enter || close || modified {
         watch.due = 0
@@ -140,4 +159,17 @@ test "panel scans ignore shortcuts, chat, changes of focus and stale presses" {
     assert panel_step(mut watch, idle, 2000000) is .None
     assert panel_step(mut watch, g, 2000001) is .None
     assert panel_step(mut watch, idle, 2400000) is .Some(.Skills)
+}
+
+test "Ctrl+C requests a single comparison after the game updates the clipboard" {
+    let watch = PanelWatch { codes: [1,2,3,4,5,6,7,8,9,10,11] }
+    let keys = KeyBits { a: 1026 }
+    assert panel_step(mut watch, KeyBits {}, 1) is .None
+    assert panel_step(mut watch, keys, 10) is .None
+    assert panel_step(mut watch, keys, 140010) is .Some(.Compare)
+    assert panel_step(mut watch, keys, 150000) is .None
+    assert panel_step(mut watch, KeyBits {}, 160000) is .None
+    watch.chat = true
+    assert panel_step(mut watch, keys, 170000) is .None
+    assert panel_step(mut watch, KeyBits {}, 310000) is .None
 }

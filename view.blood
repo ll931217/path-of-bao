@@ -6,6 +6,7 @@ priv struct Panel {
 }
 
 priv struct Manager {
+    comparing_until: i64 = 0,
     window: u64, hud: Panel, picker: Picker, paste: u64, open: u64, folder: u64, install: u64, toggle: u64,
     title: u64, board: u64, sheet: u64 = 0, count: u64, progress: u64, check_hint: u64, game: u64,
     status: u64, guide: u64, empty: u64, notes: NotesPanel, panes: Vec<Pane> = [],
@@ -273,6 +274,12 @@ priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checke
     Gtk.text(p.stage, ctext("${stage.title}  /  ${hud_identity(s)}"))
     Gtk.text(p.title, ctext("$mark$title"))
     let detail = if s.record.section == "Passives" { passive_hint(s, row, path) } else { row.detail.clone() }
+    if s.record.section == "Gear" {
+        let fit = gear_assessment(s, row)
+        if !fit.equipped.is_empty() {
+            detail = combine("Equipped · ${fit.equipped}", "\n", if fit.total == 0 { detail.clone() } else { fit.details.clone() })
+        }
+    }
     if !stage.links.is_empty() { detail = stage.links[s.row].text.clone() }
     if s.record.section == "Notes" { Gtk.markup(p.detail, ctext(note_markup(detail))) }
     else { Gtk.text(p.detail, ctext(detail)) }
@@ -287,6 +294,7 @@ priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checke
 }
 
 priv fn update_view(mut ui: Manager, s: Session) needs { Gtk, std.mem.Arena } {
+    ui.comparing_until = 0
     ui.picker.pending = -1
     let checked: u64 = 0
     for i in 0..ui.panes.len() {
@@ -322,4 +330,22 @@ priv fn paint_motion(mut ui: Manager, dt: f64) needs { Gtk } {
         if ui.sheet != 0 { Gtk.opacity(ui.sheet, section_opacity(ui.animation)) }
         Gtk.opacity(ui.hud.content, hud_opacity(ui.animation))
     }
+}
+
+priv fn show_comparison(mut ui: Manager, result: str) needs { Gtk, std.mem.Arena } {
+    let p = ui.hud
+    let lines = result.lines()
+    Gtk.hide(p.map)
+    Gtk.hide(p.progress)
+    Gtk.hide(p.check_hint)
+    Gtk.text(p.section, c"COMPARE")
+    Gtk.text(p.stage, c"Copied item  /  Linked equipment")
+    Gtk.text(p.counter, c"")
+    Gtk.text(p.title, ctext(lines[0]))
+    Gtk.text(p.detail, ctext(std.text.join(lines.slice(1, lines.len()), "\n")))
+    Gtk.min_height(p.scroll, 220)
+    Gtk.scroll_to(Gtk.adjustment(p.scroll), 0.0)
+    Gtk.text(p.upcoming, c"Preview only · Navigate to return")
+    Gtk.resize(p.window, 382, 1)
+    ui.comparing_until = Gtk.now() + 12_000_000
 }

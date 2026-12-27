@@ -53,7 +53,9 @@ priv fn position(s: Session) -> str { "${s.record.section}/${s.stage}" }
 priv fn tracks_progress(section: str) -> bool { section != "Notes" && section != EQUIPPED }
 
 priv fn done(s: Session, row: u64) -> bool {
-    if s.record.section == "Gear" && !gear_available(s, row) { return false }
+    if s.record.section == "Gear" {
+        return gear_available(s, row) && gear_done(s, s.guide.sections[s.section].stages[s.stage], s.stage, row)
+    }
     if s.record.section == "Skills" {
         return skill_state(s.record, s.guide.sections[s.section].stages[s.stage], s.stage, row) == .Complete
     }
@@ -178,9 +180,9 @@ priv fn navigate(mut s: Session, key: str) {
         },
         "Return" | "Auto" => {
             if s.record.section == "Skills" { return override_skill(mut s, key == "Auto") }
+            if s.record.section == "Gear" { return override_gear(mut s, key == "Auto") }
             if key == "Auto" || !tracks_progress(s.record.section) { return }
             if s.record.section == "Passives" && route(s, s.section, s.stage).locked[s.row] { return }
-            if s.record.section == "Gear" && !gear_available(s, s.row) { return }
             let id = "${position(s)}/${s.row}"
             if s.record.checked.contains(id) {
                 s.record.scan_added = s.record.scan_added.filter { entry => entry != id }
@@ -218,4 +220,38 @@ test "resume legacy records, navigate and isolate per-stage progress" {
     assert restored.row == 0
     activate(mut s, move guide, "another")
     assert !done(s, 1)
+}
+
+priv fn gear_done(s: Session, stage: Stage, index: u64, row: u64) -> bool {
+    let id = "Gear/$index/$row"
+    if s.record.checked.contains(id) { return true }
+    if s.record.unchecked_gear.contains(id) { return false }
+    let fit = gear_assessment(s, stage.rows[row])
+    !fit.equipped.is_empty() && fit.total > 0 && fit.matched == fit.total
+}
+
+priv fn override_gear(mut s: Session, reset: bool) {
+    if !gear_available(s, s.row) { return }
+    let checked = done(s, s.row)
+    let id = "${position(s)}/${s.row}"
+    s.record.checked = s.record.checked.filter { key => key != id }
+    s.record.unchecked_gear = s.record.unchecked_gear.filter { key => key != id }
+    if reset { return }
+    if checked { s.record.unchecked_gear.push(move id) }
+    else { s.record.checked.push(move id) }
+}
+
+test "gear detection respects either manual override until Auto" {
+    let s = Session { saved: Saved { character: "Hero" } }
+    let data = r#"{"name":"Plan","inventory_slots":[{"inventory_id":"Boots1","additional_text":"Life ≥ 50"}]}"#
+    activate(mut s, native_guide(data, Map.new())?, data)
+    assert !done(s, 0)
+    let loadout = Loadout { label: "Test" }
+    loadout.equipment.insert("Boots", "Rarity: Rare\nHero Path\nGreaves\n+60 to maximum Life")
+    s.saved.loadouts.insert("Hero", move loadout)
+    assert done(s, 0)
+    navigate(mut s, "Return")
+    assert !done(s, 0)
+    navigate(mut s, "Auto")
+    assert done(s, 0)
 }
