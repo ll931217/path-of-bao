@@ -273,11 +273,7 @@ priv fn render_panel(mut p: Panel, s: Session, stage: Stage, path: Route, checke
     Gtk.text(p.stage, ctext("${stage.title}  /  ${hud_identity(s)}"))
     Gtk.text(p.title, ctext("$mark$title"))
     let detail = if s.record.section == "Passives" { passive_hint(s, row, path) } else { row.detail.clone() }
-    if !stage.links.is_empty() {
-        let lines: Vec<str> = []
-        for link in stage.links[s.row].lines { lines.push("${link.source}   ${link.text}") }
-        detail = std.text.join(lines, "\n")
-    }
+    if !stage.links.is_empty() { detail = stage.links[s.row].lines[0].text.clone() }
     if s.record.section == "Notes" { Gtk.markup(p.detail, ctext(note_markup(detail))) }
     else { Gtk.text(p.detail, ctext(detail)) }
     Gtk.show(p.detail)

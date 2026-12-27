@@ -16,8 +16,8 @@ priv fn build_line(row: Row, level: u64) -> LinkLine {
 
 // Evaluate each group independently. A later scan supersedes the export
 // for just that skill, even when the new group is only a partial match.
-priv fn assess_skills(mut stage: Stage, count: u64, targets: Map<str, u64>, rows: Vec<Row>, scan: bool, book: GemBook) {
-    let seen = Set.new<u64>()
+priv fn assess_skills(mut matches: Map<u64, SkillInfo>, stage: Stage, count: u64, targets: Map<str, u64>,
+    rows: Vec<Row>, scan: bool, book: GemBook) {
     for row in rows {
         if scan && row.detail == "Support gem" { continue }
         if !scan && row.skill.is_empty() { continue }
@@ -25,12 +25,11 @@ priv fn assess_skills(mut stage: Stage, count: u64, targets: Map<str, u64>, rows
         if i >= count { continue }
         let plan = stage.links[i].lines[0].gems
         let line = observed_line(plan, row, scan, book)
-        let matched: u64 = 0
-        for gem in line.gems { if gem.mark == "✓" { matched += 1 } }
-        if seen.insert(i) || stage.links[i].state != .Complete {
-            stage.links[i].state = if matched == plan.len() { .Complete } else { .Partial }
-            stage.links[i].evidence = line.source.clone()
-        }
+        if matches.lookup(i) is .Some(previous) && previous.evidence == line.source && previous.state == .Complete { continue }
+        let state = SkillState.Complete
+        for gem in line.gems { if gem.mark.is_empty() { state = .Partial; break } }
+        let evidence = line.source.clone()
+        matches.insert(i, SkillInfo { lines: [move line], state, evidence })
     }
 }
 
@@ -48,7 +47,7 @@ test "skill checks follow the level range, current supports, swap, scroll and fu
     activate(mut s, guide.clone(), data)
     let links = s.guide.sections[0].stages[0].links
     assert links[0].state == .Complete && links[1].state == .Inactive && links[2].state == .Missing
-    assert links[0].lines[0].gems.len() == 1
+    assert links[0].lines[0].text == "✓ Chain   + Extra"
     s.saved.profiles.insert("A", Character { level: 6 })
     record_skills(mut s.saved, [Row { title: "Spark" }], s.gems)
     activate(mut s, guide.clone(), data)
@@ -76,9 +75,31 @@ test "automatic matches never combine sockets or accept an ambiguous group or th
     saved.loadouts.insert("A", Loadout { label: "Test", rows: [actual.clone(), actual.clone()] })
     skill_comparison(mut stage, saved, GemBook {})
     assert stage.links[0].state == .Partial
+    assert stage.links[0].lines[0].text == "✓ Chain II   Chain II   + Chain I"
     record_skills(mut saved, [Row { title: "Arc", supports: ["Chain", "Chain"] }, Row { title: "Spark" }], GemBook {})
     let next = Stage { title: "Test", rows: stage.rows.slice(0, 3) }
     skill_comparison(mut next, saved, GemBook {})
     assert next.links[0].state == .Complete && next.links[0].evidence == "SCAN"
     assert next.links[1].state == .Missing && next.links[2].state == .Missing
+}
+
+test "ticks follow one skill in guide order and a later scan replaces the entire export match" {
+    let saved = Saved { character: "A" }
+    let book = GemBook {}
+    let stage = Stage { title: "Test", rows: [
+        Row { title: "Arc", supports: ["Chain II", "Rage"] }, Row { title: "Spark", supports: ["Chain II"] }
+    ] }
+    let export = Row { title: "Arc", skill: "Arc", supports: ["Rage", "Chain II"] }
+    saved.loadouts.insert("A", Loadout { label: "Test", rows: [export] })
+    skill_comparison(mut stage, saved, book)
+    assert stage.links[0].lines[0].text == "✓ Chain II   ✓ Rage"
+    assert stage.links[1].lines[0].gems[0].mark.is_empty()
+    record_skills(mut saved, [Row { title: "Arc", supports: ["Rage"] }], book)
+    record_skills(mut saved, [Row { title: "Spark", supports: ["Chain"] }], book)
+    skill_comparison(mut stage, saved, book)
+    assert stage.links[0].state == .Partial && stage.links[0].lines[0].text == "Chain II   ✓ Rage"
+    assert stage.links[1].state == .Complete && stage.links[1].lines[0].text == "✓ Chain II"
+    record_skills(mut saved, [Row { title: "Arc" }], book)
+    skill_comparison(mut stage, saved, book)
+    assert stage.links[0].lines[0].text == "Chain II   Rage"
 }

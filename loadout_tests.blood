@@ -86,7 +86,8 @@ test "legacy snapshot selection returns to Skills and keeps the planned stage an
     assert s.record.section == "Skills" && s.stage == 1 && done(s, 0)
     select_section(mut s, 1)
     focus_skills(mut s, true)
-    assert s.stage == 1 && s.guide.sections[0].stages[1].links[0].lines[1].text == "✓ Rage"
+    let match_info = s.guide.sections[0].stages[1].links[0]
+    assert s.stage == 1 && match_info.state == .Complete && match_info.evidence == "SCAN"
     focus_skills(mut s, false)
     assert s.record.section == "Skills" && s.stage == 1 && done(s, 0)
 }

@@ -1,6 +1,7 @@
 namespace bao
 
 priv extern service DisplayTest {
+    fn label_text(widget: u64) -> std.ffi.CStr = "gtk_label_get_text"
     fn tip(widget: u64) -> Option<std.ffi.CStr> = "gtk_widget_get_tooltip_markup"
     fn offscreen() -> u64 = "gtk_offscreen_window_new"
     fn frame(window: u64) -> u64 = "gtk_offscreen_window_get_pixbuf"
@@ -300,7 +301,7 @@ test "Xvfb clipboard guide, navigation and click-through HUD" {
             navigate(mut s, "Return")
             apply_reading(mut ui, mut s, mut keys, names, move fresh)
             assert s.record.section == "Skills" && done(s, 0) && ui.panes.len() == 2
-            assert s.guide.sections[0].stages[0].links[0].lines[1].text == "✓ Chain   + Rage"
+            assert DisplayTest.label_text(ui.hud.detail).to_str()? == "✓ Chain   + Rage"
             assert ui.panes[0].marked.len() == 1 && ui.panes[0].marked[0]
             navigate(mut s, "Down")
             navigate(mut s, "Return")
