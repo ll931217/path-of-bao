@@ -75,10 +75,8 @@ priv fn trade_gaps(mut plan: TradePlan, snapshot: Loadout, guide: Guide, slot: s
     for (name, key) in [("Strength", "Str"), ("Dexterity", "Dex"), ("Intelligence", "Int"),
         ("Fire Resistance %", "FireResist"), ("Cold Resistance %", "ColdResist"), ("Lightning Resistance %", "LightningResist")] {
         let resist = key.ends_with("Resist")
-        let current = trade_value(snapshot.stats, "${key}Total") ?? {
-            let value = trade_value(snapshot.stats, key) ?? continue
-            value + std.num.max(0, trade_value(snapshot.stats, "${key}OverCap") ?? 0)
-        }
+        let current = if resist { resistance_total(snapshot.stats, key) ?? continue }
+            else { trade_value(snapshot.stats, key) ?? continue }
         let target = if resist { trade_value(snapshot.stats, "${key}Max") ?? 75 }
             else { std.num.max(trade_value(snapshot.stats, "Req$key") ?? 0, trade_value(guide.stats, key) ?? 0) }
         let gap = target - current + (old.get(name) ?? 0)
@@ -98,7 +96,7 @@ priv fn trade_plan(s: Session, row: Row) -> TradePlan {
     let count: u64 = 0
     for raw in face.detail.lines() {
         let line = raw.trim()
-        if line.is_empty() || line == "--------" { continue }
+        if line.is_empty() || line == "--------" || line == "Rune: None" { continue }
         if count >= 64 { plan.skipped.push("Remaining lines"); break }
         count += 1
         if line.len() <= 1024 && (!line.contains(":") || line.starts_with("{")) && item_stat(line) is .Some(stat) && stat.amount > 0 {

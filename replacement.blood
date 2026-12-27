@@ -1,0 +1,46 @@
+namespace bao
+
+priv fn resistance_total(stats: Map<str, str>, key: str) -> Option<i64> {
+    if trade_value(stats, "${key}Total") is .Some(total) { return .Some(total) }
+    let current = trade_value(stats, key) ?? return .None
+    .Some(current + std.num.max(0, trade_value(stats, "${key}OverCap") ?? 0))
+}
+
+// Additive changes only. Conditional, multiplicative and weapon-set interactions need PoB.
+priv fn replacement_warnings(s: Session, old: str, candidate: str) -> str {
+    let .Some(snapshot) = s.saved.loadouts.lookup(s.saved.character) else { return "" }
+    if old.is_empty() || snapshot.stats.is_empty() { return "" }
+    let before = item_stats(old)
+    let after = item_stats(candidate)
+    let warnings: Vec<str> = []
+    for (name, key) in [("Fire Resistance %", "FireResist"), ("Cold Resistance %", "ColdResist"),
+        ("Lightning Resistance %", "LightningResist"), ("Strength", "Str"), ("Dexterity", "Dex"),
+        ("Intelligence", "Int"), ("Spirit", "SpiritUnreserved")] {
+        let change = (after.get(name) ?? 0) - (before.get(name) ?? 0)
+        if change >= 0 { continue }
+        let current = if key.ends_with("Resist") { resistance_total(snapshot.stats, key) ?? continue }
+            else { trade_value(snapshot.stats, key) ?? continue }
+        let minimum = if key.ends_with("Resist") { trade_value(snapshot.stats, "${key}Max") ?? 75 }
+            else if key == "SpiritUnreserved" { 0 } else { trade_value(snapshot.stats, "Req$key") ?? continue }
+        if current + change < minimum {
+            warnings.push("⚠ Estimated ${stat_label(key)} ${current + change} · below $minimum")
+        }
+    }
+    std.text.join(warnings, "\n")
+}
+
+test "replacement estimates apply overcap before warning about lost resistance" {
+    let s = Session { saved: Saved { character: "Hero" } }
+    let snap = Loadout { label: "Test" }
+    snap.stats.insert("ColdResist", "75")
+    snap.stats.insert("ColdResistOverCap", "15")
+    snap.stats.insert("SpiritUnreserved", "5")
+    snap.stats.insert("Str", "35")
+    snap.stats.insert("ReqStr", "30")
+    s.saved.loadouts.insert("Hero", move snap)
+    let old = "+22% to Cold Resistance\n+10 to Spirit\n+12 to Strength"
+    let warnings = replacement_warnings(s, old, "+5% to Cold Resistance")
+    assert warnings.contains("73") && warnings.contains("Free spirit") && warnings.contains("Strength")
+    assert replacement_warnings(s, old, old).is_empty()
+    assert replacement_warnings(s, "+12% to Cold Resistance", "Other").is_empty()
+}

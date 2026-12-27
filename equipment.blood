@@ -161,6 +161,7 @@ priv fn assess_item(row: Row, text: str) -> Assessment {
             continue
         }
         first = false
+        if line == "Rune: None" { continue }
         if !row.unique_item && !face.rarity.is_empty() && line.contains(": ") {
             let field = line.split(": ")[0]
             let metadata: Vec<str> = ["Quality","Item Level","LevelReq","Sockets","Implicits","Unique ID","Variant","Crafted","Requires Level","ArmourBasePercentile","EvasionBasePercentile","EnergyShieldBasePercentile"]
@@ -252,6 +253,7 @@ priv fn compare_item(s: Session, text: str) -> str {
         let old = worn_item(s, target)
         let name = if old.is_empty() { "No linked item" } else { short_text(item_name(old), 55) }
         output.push("\n$target · $name")
+        output = combine(output, "\n", replacement_warnings(s, old, candidate))
         output = combine(output, "\n", item_changes(old, candidate))
         for row in rows {
             if !gear_active(s.saved, row) || equipment_slot(row.title) != target { continue }
@@ -259,7 +261,9 @@ priv fn compare_item(s: Session, text: str) -> str {
             if result.total == 0 { continue }
             let previous = gear_assessment(s, row)
             let score = if old.is_empty() { "" } else { "${previous.matched} → " }
-            output.push("\nGuide  $score${result.matched}/${result.total}\n${short_text(result.details, 360)}")
+            let fit = if old.is_empty() { "Guide" } else if result.matched > previous.matched { "Better guide fit" }
+                else if result.matched < previous.matched { "Fewer goals met" } else { "Same goal count" }
+            output.push("\n$fit  $score${result.matched}/${result.total}\n${short_text(result.details, 360)}")
             break
         }
     }
