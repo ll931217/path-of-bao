@@ -54,20 +54,22 @@ priv struct SocketGem { title: str, y: i32 }
 priv fn support_icons(rgb: [u8], book: Vec<SupportPrint>) -> Vec<SocketGem> {
     let gems: Vec<SocketGem> = []
     for socket in socket_rows(rgb) {
-        let samples: Vec<Vec<u8>> = []
-        // The highlight on the glass and the gold rim are not part of the
-        // reference image. Try small offsets inside the rim, on this frame only.
-        for radius in 13..18 {
-            for dx in 0..4 {
+        let samples: Vec<Pattern> = []
+        // In-game artwork is rotated about -10 degrees. Try two scales
+        // (1.06 and 1.20) and small offsets from the detected gilt rim.
+        for (c, s) in [(1.0439f64, -0.1841f64), (1.1818, -0.2084)] {
+            for dx in 0..5 {
                 for dy in 0..4 {
-                    let code = support_code(rgb, 640, socket.x + dx.to_i32() - 1, socket.y + dy.to_i32() - 1, radius.to_i32())
-                    if !code.is_empty() { samples.push(move code) }
+                    let x = socket.x.to_f64() + dx.to_f64() - 2.0
+                    let y = socket.y.to_f64() + dy.to_f64() * 0.5 - 1.5
+                    let code = support_code(rgb, x, y, c, s)
+                    if code.sum >= 112 * 12 && code.energy >= 112 * 112 * 25 { samples.push(move code) }
                 }
             }
         }
         if samples.is_empty() { continue }
         let name = icon_match(book, samples)
-        if !name.is_empty() { gems.push(SocketGem { title: move name, y: socket.y }) }
+        if !name.is_empty() && !name.contains("|") { gems.push(SocketGem { title: move name, y: socket.y }) }
     }
     gems
 }

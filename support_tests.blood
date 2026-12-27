@@ -2,16 +2,16 @@ namespace bao
 
 test "every support fingerprint has a clear identity or vetoes an ambiguous match" {
     let book = support_prints()
-    assert book.len() == 392
+    assert book.len() == 540
     let shared: u64 = 0
     for icon in book {
-        if icon.name.is_empty() { shared += 1 }
+        if icon.name.contains("|") { shared += 1 }
         assert icon_match(book, [icon.code.clone()]) == icon.name
     }
     assert shared == 33
     let other = book[0].clone()
     other.name = "Unrelated"
-    other.code[10] ^= 1
+    other.code.values[10] ^= 1
     assert icon_match([book[0].clone(), other.clone()], [book[0].code.clone()]).is_empty()
 }
 
@@ -40,8 +40,8 @@ test "socket detection skips empty rims and active icons but retains duplicate s
     }
     let sockets = socket_rows(rgb)
     assert sockets.len() == 3
-    let book: Vec<SupportPrint> = [SupportPrint { name: "Synthetic", code: support_code(rgb, 640, 239, 252, 16) }]
-    assert support_code(rgb, 640, 327, 252, 16).is_empty()
+    let book: Vec<SupportPrint> = [SupportPrint { name: "Synthetic", code: support_code(rgb, 239.0, 252.0, 1.0, 0.0) }]
+    assert support_code(rgb, 327.0, 252.0, 1.0, 0.0).sum == 0
     let icons = support_icons(rgb, book)
     assert icons.len() == 2
     let rows = scan_panel_rows([SkillHeading { title: "Arc", y: 185 }, SkillHeading { title: "Spark", y: 354 }], icons, [])
