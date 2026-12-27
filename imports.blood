@@ -1,0 +1,93 @@
+namespace bao
+
+// Keep the original bytes in the immutable guide archive. No member is extracted to disk.
+priv fn guide_file(path: str) -> str needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read_regular_bounded(path, 8_388_608) ?? return ""
+    if std.text.ascii_lower_str(path).ends_with(".zip") {
+        if bytes.len() > 6_291_450 { return "" }
+        return "BAO-ZIP:${std.enc.base64_str(bytes, .Url)}"
+    }
+    bytes.to_str() ?? ""
+}
+
+priv fn bundle_guide(code: str, names: Map<str, str>) -> Option<Guide> {
+    let bytes = std.enc.base64_decode_vec(code, .Url) ?? return .None
+    let opts = zip.Options { max_entries: 128, max_archive_bytes: 6_291_450, max_entry_bytes: 2_097_152,
+        max_inflated_bytes: 8_388_608, max_inflate_bytes: 2_097_152 }
+    let bundle = zip.Archive.from_bytes_with(bytes, opts) ?? return .None
+    let result = Guide {}
+    let count: u64 = 0
+    for entry in bundle.entries() {
+        let path = std.text.ascii_lower_str(entry.path)
+        if !path.ends_with(".build") && !path.ends_with(".json") { continue }
+        let raw = bundle.bytes(entry.path, opts) ?? return .None
+        let text = raw.to_str() ?? return .None
+        let part = native_guide(strip_bom(text), names) ?? {
+            if path.ends_with(".build") { return .None }
+            continue
+        }
+        count += 1
+        if count > 40 { return .None }
+        if result.base.is_empty() { result.base = part.base.clone() }
+        if !part.base.is_empty() && part.base != result.base { return .None }
+        if result.title.is_empty() { result.title = part.title.clone() }
+        for section in part.sections {
+            let index = result.sections.len()
+            for i in 0..index {
+                if result.sections[i].title == section.title { index = i; break }
+            }
+            if index == result.sections.len() { result.sections.push(Section { title: section.title.clone() }) }
+            let stage = section.stages[0].clone()
+            stage.title = part.title.clone()
+            result.sections[index].stages.push(move stage)
+        }
+    }
+    if count == 0 { return .None }
+    if count > 1 { result.title.push(" · $count stages") }
+    .Some(move result)
+}
+
+priv fn pobb_raw(text: str) -> str {
+    let prefix = "https://pobb.in/"
+    if !text.starts_with(prefix) { return "" }
+    let id = text[prefix.len()..text.len()]
+    if id.is_empty() || id.len() > 128 { return "" }
+    for ch in id.chars() {
+        if !(ch >= 'a' && ch <= 'z') && !(ch >= 'A' && ch <= 'Z') && !(ch >= '0' && ch <= '9') &&
+            ch != '_' && ch != '-' { return "" }
+    }
+    "$prefix$id/raw"
+}
+
+priv fn fetch_build(url: str) -> str needs { std.sys.Process } {
+    let raw = pobb_raw(url)
+    if raw.is_empty() { return "" }
+    let cmd = std.sys.command("curl")
+    cmd.args = ["-q", "--fail", "--silent", "--max-time", "8", "--max-filesize", "2097152", raw]
+    let data = std.sys.run_bytes(cmd, MAX_CODE) ?? return ""
+    if data.status != (std.sys.Exit.Code { code: 0 }) || data.truncated { return "" }
+    let code = std.text.from_utf8(data.stdout) ?? return ""
+    let compressed: Option<Vec<u8>> = try decode(code.trim())
+    if compressed.is_none() { return "" }
+    code.trim()
+}
+
+test "only canonical share ids can be downloaded" {
+    assert pobb_raw("https://pobb.in/Ab_2-X") == "https://pobb.in/Ab_2-X/raw"
+    for bad in ["http://pobb.in/x", "https://pobb.in/", "https://pobb.in/../a", "https://pobb.in/x?y", "https://pobb.in.evil/x"] {
+        assert pobb_raw(bad).is_empty()
+    }
+}
+
+test "planner ZIP stages survive offline archive reload without filesystem extraction" {
+    let files = zip.Archive.new()
+    for title in ["Act 1", "Act 2"] {
+        let text = r#"{"name":"TITLE","skills":["SkillGemArc"]}"#.replace("TITLE", title)
+        files.put("nested/$title.build", std.bytes.of_str(text), .Deflated)?
+    }
+    let source = "BAO-ZIP:${std.enc.base64_str(zip.Archive.to_bytes(files), .Url)}"
+    let guide = load_guide(source, Map.new()) ?? Guide {}
+    assert guide.sections.len() == 1 && guide.sections[0].stages.len() == 2
+    assert guide.sections[0].stages[1].title == "Act 2"
+    assert load_guide("BAO-ZIP:broken", Map.new()).is_none()
+}

@@ -46,6 +46,7 @@ priv fn strip_bom(text: str) -> str {
 priv fn load_guide(text: str, names: Map<str, str>) -> Option<Guide> {
     if text.len() > 8_388_608 { return .None }
     let input = strip_bom(text)
+    if input.starts_with("BAO-ZIP:") { return bundle_guide(input[8..input.len()], names) }
     if input.starts_with("{") { return try native_guide(input, names) }
     if input.starts_with("<") { return try pob_guide(input, names) }
     let compressed: Option<Vec<u8>> = try decode(input)
