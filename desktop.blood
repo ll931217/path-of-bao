@@ -76,7 +76,7 @@ priv fn toggle_hud(mut ui: Manager, mut keys: Hotkeys) needs { Gtk, X11 } {
     }
 }
 
-priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk } {
+priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk, std.mem.Arena } {
     if ui.notes.box != 0 && Gtk.active(ui.notes.button) != Gtk.visible(ui.notes.box) {
         display_notes(ui.notes)
         if Gtk.visible(ui.notes.box) == 0 && s.record.section == "Notes" {
@@ -121,6 +121,10 @@ priv fn select_row(ui: Manager, mut s: Session, key: str) -> bool needs { Gtk } 
             return true
         }
         for j in 0..p.checks.len() {
+            if j < p.upgrades.len() && clicked(p.upgrades[j]) {
+                trade_dialog(ui, s, s.guide.sections[i].stages[p.stage].rows[j])
+                return false
+            }
             let reset = j < p.resets.len() && clicked(p.resets[j])
             if reset || (Gtk.checked(p.checks[j]) != 0) != p.marked[j] {
                 if i != s.section { select_section(mut s, i) }

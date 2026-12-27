@@ -3,6 +3,7 @@ namespace bao
 priv struct Pane {
     header: u64, stages: u64, tree: TreeView = TreeView {}, list: u64, counter: u64, stage: u64,
     weapons: u64 = 0, weapon_choice: i32 = 0,
+    upgrades: Vec<u64> = [],
     checks: Vec<u64> = [], marked: Vec<bool> = [],
     skill_labels: Vec<u64> = [], resets: Vec<u64> = [], inactive: u64 = 0,
 }
@@ -209,6 +210,7 @@ priv fn refresh_pane(mut p: Pane, s: Session, i: u64) -> u64 needs { Gtk, std.me
             let key = "Gear/${p.stage}/$j"
             if !inactive && (s.record.checked.contains(key) || s.record.unchecked_gear.contains(key)) { Gtk.show_one(p.resets[j]) }
             else { Gtk.hide(p.resets[j]) }
+            Gtk.sensitive(p.upgrades[j], if inactive { 0 } else { 1 })
             Gtk.sensitive(p.checks[j], if inactive { 0 } else { 1 })
             let item = Gtk.row(p.list, j.to_i32())
             if hidden { Gtk.hide(item) } else { Gtk.show_one(item) }

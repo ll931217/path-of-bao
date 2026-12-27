@@ -166,6 +166,11 @@ priv fn gear_card(mut p: Pane, row: Row, i: u64, icons: Map<str, str>, result: A
     if (result.equipped.is_empty() || result.total == 0) && !face.detail.is_empty() {
         let _ = label(card, face.detail, "gear-detail", true)
     }
+    let upgrade = styled(Gtk.toggle(c"FIND UPGRADE"), c"resume")
+    Gtk.halign(upgrade, 2)
+    Gtk.tooltip(upgrade, c"Review filters for this slot before opening PoE2 Trade")
+    Gtk.add(card, upgrade)
+    p.upgrades.push(upgrade)
     Gtk.add(p.list, card)
     Gtk.add_class(Gtk.style(Gtk.row(p.list, i.to_i32())), c"skill-row")
 }
