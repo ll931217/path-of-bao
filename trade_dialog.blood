@@ -1,0 +1,137 @@
+namespace bao
+
+priv fn trade_line(parent: u64, name: str) -> u64 needs { Gtk, std.mem.Arena } {
+    let line = Gtk.box_new(0, 8)
+    Gtk.add(parent, line)
+    let title = styled(Gtk.label(ctext(name)), c"muted")
+    Gtk.align(title, 0.0)
+    Gtk.pack(line, title, 1, 1, 0)
+    line
+}
+
+priv fn trade_field(line: u64, hint: str) -> u64 needs { Gtk, std.mem.Arena } {
+    let entry = Gtk.entry()
+    Gtk.placeholder(entry, ctext(hint))
+    Gtk.add(line, entry)
+    entry
+}
+
+priv fn trade_choices(line: u64, options: Vec<str>, pick: str) -> u64 needs { Gtk, std.mem.Arena } {
+    let menu = Gtk.combo()
+    for i in 0..options.len() {
+        Gtk.append(menu, ctext(options[i]))
+        if options[i] == pick { Gtk.choose(menu, i.to_i32()) }
+    }
+    Gtk.add(line, menu)
+    menu
+}
+
+priv fn trade_num(entry: u64, fallback: u64) -> Option<u64> needs { Gtk } {
+    let text = (Gtk.entry_text(entry).to_str() ?? "").trim()
+    if text.is_empty() { return .Some(fallback) }
+    let n = std.num.parse_u64(text) ?? return .None
+    if n > 1000000 { return .None }
+    .Some(n)
+}
+
+priv struct TradeField {
+    name: str, entry: u64, mode: u64 = 0, amount: u64,
+}
+
+priv fn trade_read(mut plan: TradePlan, fields: Vec<TradeField>) -> bool needs { Gtk } {
+    for field in fields {
+        let mode = if field.mode == 0 { 0 } else { Gtk.choice(field.mode) }
+        if mode == 2 { continue }
+        let .Some(n) = trade_num(field.entry, field.amount) else { return false }
+        if n == 0 { continue }
+        if field.mode == 0 { plan.minima.insert(field.name.clone(), n) }
+        else if mode == 0 { plan.required.insert(field.name.clone(), n) }
+        else { plan.optional.insert(field.name.clone(), n) }
+    }
+    true
+}
+
+priv fn trade_fields(mut fields: Vec<TradeField>, box: u64, stats: Map<str, u64>, initial: str) needs { Gtk, std.mem.Arena } {
+    for key in stats.keys_view() {
+        let n = stats.get(key) ?? continue
+        let line = trade_line(box, key)
+        let entry = trade_field(line, "$n")
+        let mode = trade_choices(line, ["Required", "Optional", "Skip"], initial)
+        fields.push(TradeField { name: key.clone(), entry, mode, amount: n })
+    }
+}
+
+// No network access during review. Only the final URL is sent to GTK.
+priv fn trade_dialog(ui: Manager, s: Session, row: Row) needs { Gtk, std.mem.Arena } {
+    let defaults = trade_plan(s, row)
+    let dialog = Gtk.dialog()
+    defer { Gtk.destroy(dialog) }
+    Gtk.title(dialog, c"Find an upgrade · PoE2 Trade")
+    Gtk.transient(dialog, ui.window)
+    Gtk.add_class(Gtk.style(dialog), c"bao-dialog")
+    Gtk.size(dialog, 580, 610)
+    let scroll = Gtk.scroll(0, 0)
+    Gtk.policy(scroll, 2, 1)
+    Gtk.pack(Gtk.content(dialog), scroll, 1, 1, 0)
+    let box = Gtk.box_new(1, 8)
+    Gtk.border(box, 16)
+    Gtk.add(scroll, box)
+    let _ = label(box, "REVIEW · ${short_text(row.title, 80)}", "row-title", true)
+    let _ = label(box, "Blank fields use the values shown. Enter 0 to remove a limit.", "muted", true)
+    let league = trade_field(trade_line(box, "League"), defaults.league)
+    let categories: Vec<str> = ["weapon", "armour.shield", "armour.buckler", "armour.focus", "armour.quiver",
+        "armour.helmet", "armour.gloves", "armour.chest", "armour.boots", "accessory.amulet", "accessory.belt",
+        "accessory.ring", "flask.life", "flask.mana", "flask.charm", "jewel"]
+    if !defaults.category.is_empty() && !categories.contains(defaults.category) { categories.push(defaults.category.clone()) }
+    let category = trade_choices(trade_line(box, "Category"), categories, defaults.category)
+    let unique = Gtk.switch_new()
+    let name = trade_line(box, if defaults.unique.is_empty() { "No unique name filter" } else { short_text(defaults.unique, 40) })
+    Gtk.add(name, unique)
+    Gtk.set_checked(unique, if defaults.unique.is_empty() { 0 } else { 1 })
+    Gtk.sensitive(unique, Gtk.checked(unique))
+    let level = trade_field(trade_line(box, "Max required level"), "${defaults.level}")
+    let price = trade_line(box, "Max price")
+    let budget = trade_field(price, "No limit")
+    let currencies: Vec<str> = ["exalted", "divine", "chaos", "regal", "vaal", "alch", "aug"]
+    let currency = trade_choices(price, currencies, defaults.currency)
+    let fields: Vec<TradeField> = []
+    for key in ["Weapon DPS", "Armour", "Evasion", "Energy Shield", "Spirit"] {
+        let n = defaults.minima.get(key) ?? 0
+        let entry = trade_field(trade_line(box, "Min $key"), if n > 0 { "$n" } else { "No limit" })
+        fields.push(TradeField { name: key.clone(), entry, amount: n })
+    }
+    let matches = trade_field(trade_line(box, "Optional mods to match"), "1, if any")
+    let _ = label(box, "Guide minimums include estimated replacement needs. Other gaps in attributes or elemental resistances start as optional.", "muted", true)
+    trade_fields(mut fields, box, defaults.required, "Required")
+    trade_fields(mut fields, box, defaults.optional, "Optional")
+    if !defaults.skipped.is_empty() {
+        let _ = label(box, "Not filtered\n${std.text.join(defaults.skipped, "\n")}", "muted", true)
+    }
+    let warning = label(Gtk.content(dialog), "", "error", true)
+    let _ = Gtk.add_button(dialog, c"Cancel", -6)
+    let _ = styled(Gtk.add_button(dialog, c"Open trade search", -3), c"primary")
+    Gtk.show(dialog)
+    while Gtk.run(dialog) == -3 {
+        let selected = Gtk.choice(category)
+        if selected < 0 { Gtk.text(warning, c"Choose the item category."); continue }
+        let plan = TradePlan { category: categories[selected.to_u64()].clone() }
+        if Gtk.checked(unique) != 0 { plan.unique = defaults.unique.clone() }
+        let value = (Gtk.entry_text(league).to_str() ?? "").trim()
+        if !value.is_empty() { plan.league = move value }
+        plan.currency = currencies[Gtk.choice(currency).to_u64()].clone()
+        plan.level = trade_num(level, defaults.level) ?? 101
+        plan.budget = trade_num(budget, 0) ?? 1000001
+        plan.matches = trade_num(matches, 1) ?? 1000001
+        if plan.level > 100 || plan.budget > 1000000 || plan.matches > 1000000 || !trade_read(mut plan, fields) {
+            Gtk.text(warning, c"Use whole numbers from 0 to 1,000,000 and a level up to 100.")
+            continue
+        }
+        let uri = trade_link(plan)
+        if uri.is_empty() {
+            Gtk.text(warning, c"Check the league and choose 1 to the number of optional mods.")
+            continue
+        }
+        if Gtk.show_uri(dialog, ctext(uri), 0, 0) != 0 { break }
+        Gtk.text(warning, c"Could not open the search. Check your default browser.")
+    }
+}

@@ -3,7 +3,9 @@ namespace bao
 priv fn stat_keys() -> Vec<str> {
     ["Life", "EnergyShield", "Mana", "Spirit", "SpiritUnreserved", "Armour", "Evasion", "TotalEHP",
      "FireResist", "ColdResist", "LightningResist", "ChaosResist", "FireResistOverCap", "ColdResistOverCap",
-     "LightningResistOverCap", "ChaosResistOverCap", "Str", "Dex", "Int", "FullDPS", "CombinedDPS", "TotalDPS"]
+     "LightningResistOverCap", "ChaosResistOverCap", "Str", "Dex", "Int", "FullDPS", "CombinedDPS", "TotalDPS",
+     "ReqStr", "ReqDex", "ReqInt", "FireResistMax", "ColdResistMax", "LightningResistMax",
+     "FireResistTotal", "ColdResistTotal", "LightningResistTotal"]
 }
 
 priv fn player_stats(nodes: Vec<Element>) -> Map<str, str> {

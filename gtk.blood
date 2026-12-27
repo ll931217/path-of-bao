@@ -147,6 +147,7 @@ priv extern service Gtk {
     fn add_button(dialog: u64, label: std.ffi.CStr, response: i32) -> u64 = "gtk_dialog_add_button"
     fn default_response(dialog: u64, response: i32) = "gtk_dialog_set_default_response"
     fn home_dir() -> std.ffi.CStr = "g_get_home_dir"
+    fn show_uri(parent: u64, uri: std.ffi.CStr, timestamp: u32, error: u64) -> i32 = "gtk_show_uri_on_window"
     fn shortcut(dialog: u64, path: std.ffi.CStr, error: u64) -> i32 = "gtk_file_chooser_add_shortcut_folder"
     fn set_folder(dialog: u64, path: std.ffi.CStr) -> i32 = "gtk_file_chooser_set_current_folder"
     fn filter_new() -> u64 = "gtk_file_filter_new"

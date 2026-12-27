@@ -1,0 +1,74 @@
+namespace bao
+
+test "trade goals combine guide minimums, old equipment and uncapped character deficits" {
+    let s = Session { saved: Saved { character: "Test" } }
+    s.saved.profiles.insert("Test", Character { level: 42 })
+    s.guide.stats.insert("Str", "65")
+    let loadout = Loadout { label: "PoB" }
+    loadout.stats.insert("Str", "43")
+    loadout.stats.insert("FireResist", "61")
+    loadout.stats.insert("ColdResist", "75")
+    loadout.stats.insert("ColdResistTotal", "105")
+    loadout.equipment.insert("Boots", "+15% to Fire Resistance\n+12% to Cold Resistance\n+4 to Strength")
+    s.saved.loadouts.insert("Test", move loadout)
+    let row = Row { title: "Boots1 · Level 40", detail: "+10% to Fire Resistance\n25% increased Movement Speed\n+65 to maximum Life\n+40 to Armour\nSocket a rune" }
+    let plan = trade_plan(s, row)
+    assert plan.level == 42 && plan.category == "armour.boots"
+    assert plan.required.get("Fire Resistance %")? == 29
+    assert plan.required.get("Movement Speed %")? == 25
+    assert plan.required.get("Life")? == 65 && plan.minima.get("Armour")? == 40
+    assert plan.optional.get("Strength")? == 26 && !plan.optional.contains("Cold Resistance %")
+    assert plan.skipped == ["Socket a rune"]
+}
+
+test "trade payload encodes separate match groups and equipment limits without arbitrary query injection" {
+    let plan = TradePlan { category: "weapon.bow", league: "Test & 你好", unique: "Bow \"<&>", level: 43, budget: 5, currency: "divine" }
+    plan.required.insert("Physical Damage %", 120)
+    plan.optional.insert("Intelligence", 50)
+    plan.minima.insert("Weapon DPS", 300)
+    let json = trade_payload(plan)
+    let doc = std.json.Cursor.new(json)
+    let .Some(root) = doc.next_doc()? else { assert false; return }
+    let query = root.field("query")?
+    assert query.field("name")?.as_str()? == plan.unique
+    let groups = query.field("filters")?
+    assert groups.field("trade_filters")?.field("filters")?.field("price")?.field("max")?.as_u64()? == 5
+    assert groups.field("equipment_filters")?.field("filters")?.field("dps")?.field("min")?.as_u64()? == 300
+    assert json.contains("explicit.stat_1509134228") && json.contains("\"type\":\"count\"")
+    assert json.contains("pseudo.pseudo_total_intelligence") && doc.at_end()
+    let uri = trade_link(plan)
+    assert uri.starts_with("https://www.pathofexile.com/trade2/search/poe2/Test%20%26%20%E4%BD%A0%E5%A5%BD?q=%7B")
+    assert !uri.contains(" ") && !uri.contains("&")
+    plan.matches = 2
+    assert trade_link(plan).is_empty()
+    plan.matches = 1
+    plan.league = "../invalid"
+    assert trade_link(plan).is_empty()
+}
+
+test "trade review does not silently guess categories or send arbitrary guide notes" {
+    let row = Row { title: "Offhand1", detail: "unknown base\nStrength: 20\nLife\nprivate note" }
+    let plan = trade_plan(Session { saved: Saved {} }, row)
+    assert plan.required.is_empty() && plan.skipped.len() == 4
+    assert trade_link(plan).is_empty() && !trade_payload(plan).contains("private note")
+    assert trade_category(Row { title: "Weapon2", detail: "Tense Crossbow" }) == "weapon.crossbow"
+    assert trade_category(Row { title: "Offhand1", detail: "Heavy Quiver" }) == "armour.quiver"
+}
+
+test "GTK trade fields respect the selected match policy and ignore skipped filters" {
+    provide { std.sys.Host, Gtk, std.mem.Arena } {
+        if (std.sys.Env.var("BAO_TEST_X11") ?? "") != "1" { return }
+        Gtk.backends(c"x11")
+        assert Gtk.init(0, 0) != 0
+        let window = Gtk.window(0)
+        defer { Gtk.destroy(window) }
+        let line = trade_line(window, "Strength")
+        let field = TradeField { name: "Strength", entry: trade_field(line, "25"), amount: 25,
+            mode: trade_choices(line, ["Required", "Optional", "Skip"], "Optional") }
+        let plan = TradePlan { category: "accessory.ring" }
+        assert trade_read(mut plan, [field.clone()]) && plan.optional.get("Strength")? == 25
+        Gtk.choose(field.mode, 2)
+        plan = TradePlan { category: "accessory.ring" }
+        assert trade_read(mut plan, [field]) && plan.optional.is_empty() && plan.required.is_empty()
+    }
+}

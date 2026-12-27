@@ -1,0 +1,179 @@
+namespace bao
+
+// Offline subset checked against the trade2 data/stats and data/filters
+// catalogs. Use totals where available, e.g. implicit + explicit resistance.
+priv fn trade_id(name: str) -> str {
+    match name {
+        "Life" => "pseudo.pseudo_total_life",
+        "Mana" => "pseudo.pseudo_total_mana",
+        "Strength" => "pseudo.pseudo_total_strength",
+        "Dexterity" => "pseudo.pseudo_total_dexterity",
+        "Intelligence" => "pseudo.pseudo_total_intelligence",
+        "Fire Resistance %" => "pseudo.pseudo_total_fire_resistance",
+        "Cold Resistance %" => "pseudo.pseudo_total_cold_resistance",
+        "Lightning Resistance %" => "pseudo.pseudo_total_lightning_resistance",
+        "Chaos Resistance %" => "pseudo.pseudo_total_chaos_resistance",
+        "All Elemental Resistances %" => "pseudo.pseudo_total_all_elemental_resistances",
+        "Movement Speed %" => "pseudo.pseudo_increased_movement_speed",
+        "Cast Speed %" => "explicit.stat_2891184298",
+        "Attack Speed %" => "explicit.stat_681332047",
+        "Physical Damage %" => "explicit.stat_1509134228",
+        "Spell Damage %" => "explicit.stat_2974417149",
+        _ => "",
+    }
+}
+
+priv fn trade_category(row: Row) -> str {
+    let slot = equipment_slot(row.title)
+    if slot.starts_with("Weapon") {
+        let base = gear_base(gear_face(row))
+        for (suffix, kind) in [("quarterstaff", "weapon.warstaff"), ("crossbow", "weapon.crossbow"),
+            ("staff", "weapon.staff"), ("bow", "weapon.bow"), ("sceptre", "weapon.sceptre"),
+            ("wand", "weapon.wand"), ("spear", "weapon.spear"), ("quiver", "armour.quiver"),
+            ("shield", "armour.shield"), ("focus", "armour.focus"), ("buckler", "armour.buckler")] {
+            if base.ends_with(suffix) { return kind.clone() }
+        }
+        return if slot.starts_with("Weapon 1") { "weapon" } else { "" }
+    }
+    match slot {
+        "Helmet" => "armour.helmet",
+        "Body Armour" => "armour.chest",
+        "Boots" => "armour.boots",
+        "Gloves" => "armour.gloves",
+        "Belt" => "accessory.belt",
+        "Amulet" => "accessory.amulet",
+        "Ring 1" | "Ring 2" | "Ring 3" => "accessory.ring",
+        _ => "",
+    }
+}
+
+priv struct TradePlan {
+    category: str, league: str = "Standard", level: u64 = 0,
+    unique: str = "", budget: u64 = 0, currency: str = "exalted",
+    minima: Map<str, u64> = Map.new(), required: Map<str, u64> = Map.new(),
+    optional: Map<str, u64> = Map.new(), matches: u64 = 1,
+    skipped: Vec<str> = [],
+}
+
+priv fn trade_property(key: str) -> str {
+    match key {
+        "Armour" => "ar", "Evasion" => "ev", "Energy Shield" => "es",
+        "Spirit" => "spirit", "Weapon DPS" => "dps", _ => "",
+    }
+}
+
+priv fn trade_value(stats: Map<str, str>, key: str) -> Option<i64> {
+    let text = stats.get(key) ?? return .None
+    let value = std.num.parse_f64(text) ?? return .None
+    if !(value >= -100000.0 && value <= 100000.0) { return .None }
+    .Some(value.to_i64())
+}
+
+priv fn trade_gaps(mut plan: TradePlan, snapshot: Loadout, guide: Guide, slot: str) {
+    let old = item_stats(snapshot.equipment.get(slot) ?? "")
+    for (name, key) in [("Strength", "Str"), ("Dexterity", "Dex"), ("Intelligence", "Int"),
+        ("Fire Resistance %", "FireResist"), ("Cold Resistance %", "ColdResist"), ("Lightning Resistance %", "LightningResist")] {
+        let resist = key.ends_with("Resist")
+        let current = trade_value(snapshot.stats, "${key}Total") ?? trade_value(snapshot.stats, key) ?? continue
+        let target = if resist { trade_value(snapshot.stats, "${key}Max") ?? 75 }
+            else { std.num.max(trade_value(snapshot.stats, "Req$key") ?? 0, trade_value(guide.stats, key) ?? 0) }
+        let gap = target - current + (old.get(name) ?? 0)
+        if gap <= 0 || gap > 100000 { continue }
+        if plan.required.lookup(name) is .Some(previous) {
+            let minimum = std.num.max(previous, gap.to_u64())
+            plan.required.insert(name.clone(), minimum)
+        } else { plan.optional.insert(name.clone(), gap.to_u64()) }
+    }
+}
+
+priv fn trade_plan(s: Session, row: Row) -> TradePlan {
+    let face = gear_face(row)
+    let plan = TradePlan { category: trade_category(row) }
+    if face.rarity == "UNIQUE" && face.name.len() <= 120 { plan.unique = face.name.clone() }
+    if s.saved.profiles.lookup(s.saved.character) is .Some(profile) { plan.level = profile.level }
+    let count: u64 = 0
+    for raw in face.detail.lines() {
+        let line = raw.trim()
+        if line.is_empty() || line == "--------" { continue }
+        if count >= 64 { plan.skipped.push("Remaining lines"); break }
+        count += 1
+        if line.len() <= 1024 && (!line.contains(":") || line.starts_with("{")) && item_stat(line) is .Some(stat) && stat.amount > 0 {
+            let numeric = for ch in line.chars() { if ch >= '0' && ch <= '9' { break true } } else { false }
+            if numeric && !trade_id(stat.name).is_empty() {
+                let amount = std.num.max(plan.required.get(stat.name) ?? 0, stat.amount.to_u64())
+                plan.required.insert(stat.name.clone(), amount)
+                continue
+            }
+            if numeric && !trade_property(stat.name).is_empty() {
+                let amount = std.num.max(plan.minima.get(stat.name) ?? 0, stat.amount.to_u64())
+                plan.minima.insert(stat.name.clone(), amount)
+                continue
+            }
+        }
+        plan.skipped.push(short_text(line, 90))
+    }
+    if s.saved.loadouts.lookup(s.saved.character) is .Some(snapshot) {
+        trade_gaps(mut plan, snapshot, s.guide, equipment_slot(row.title))
+    }
+    plan
+}
+
+priv fn trade_escape(text: str) -> str {
+    let digits = "0123456789ABCDEF"
+    let result = std.bytes.Bytes.new()
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~' {
+            result.push_byte(c)
+        } else {
+            result.push_byte(37)
+            result.push_byte(digits.byte(c.to_u64() / 16))
+            result.push_byte(digits.byte(c.to_u64() % 16))
+        }
+    }
+    result.to_str() ?? ""
+}
+
+priv fn trade_mods(stats: Map<str, u64>) -> str {
+    let filters: Vec<str> = []
+    for name in stats.keys_view() {
+        let minimum = stats.get(name) ?? continue
+        let id = trade_id(name)
+        if id.is_empty() { continue }
+        filters.push("{\"id\":\"$id\",\"value\":{\"min\":$minimum}}")
+    }
+    std.text.join(filters, ",")
+}
+
+priv fn trade_payload(plan: TradePlan) -> str {
+    let query = "{\"status\":{\"option\":\"available\"}"
+    if !plan.unique.is_empty() { query.push(",\"name\":${std.json.encode(plan.unique)}") }
+    query.push(",\"stats\":[{\"type\":\"and\",\"filters\":[${trade_mods(plan.required)}]}")
+    if !plan.optional.is_empty() {
+        query.push(",{\"type\":\"count\",\"value\":{\"min\":${plan.matches}},\"filters\":[${trade_mods(plan.optional)}]}")
+    }
+    let groups: Vec<str> = []
+    groups.push("\"type_filters\":{\"filters\":{\"category\":{\"option\":${std.json.encode(plan.category)}}}}")
+    if plan.level > 0 { groups.push("\"req_filters\":{\"filters\":{\"lvl\":{\"max\":${plan.level}}}}") }
+    if plan.budget > 0 {
+        groups.push("\"trade_filters\":{\"filters\":{\"price\":{\"max\":${plan.budget},\"option\":${std.json.encode(plan.currency)}}}}")
+    }
+    let items: Vec<str> = []
+    for name in plan.minima.keys_view() {
+        let key = trade_property(name)
+        if key.is_empty() { continue }
+        let amount = plan.minima.get(name) ?? continue
+        items.push("\"$key\":{\"min\":$amount}")
+    }
+    if !items.is_empty() { groups.push("\"equipment_filters\":{\"filters\":{${std.text.join(items, ",")}}}") }
+    query.push("],\"filters\":{${std.text.join(groups, ",")}}}")
+    "{\"query\":$query,\"sort\":{\"price\":\"asc\"}}"
+}
+
+priv fn trade_link(plan: TradePlan) -> str {
+    if plan.category.is_empty() || plan.league.is_empty() || plan.league.len() > 100 ||
+        plan.league == "." || plan.league == ".." || plan.league.contains("/") || plan.league.contains("\\") ||
+        (!plan.optional.is_empty() && (plan.matches == 0 || plan.matches > plan.optional.len())) { return "" }
+    "https://www.pathofexile.com/trade2/search/poe2/${trade_escape(plan.league)}?q=${trade_escape(trade_payload(plan))}"
+}
