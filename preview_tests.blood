@@ -79,3 +79,11 @@ test "GTK preview can switch between next 3 and off without moving the selection
         assert t.preview.steps.is_empty() && t.focus == 1
     }
 }
+
+test "a lit weapon branch cannot anchor a shared preview" {
+    let s = preview_fixture()
+    s.guide.sections[0].stages[0].rows[1].detail = "Allocate · Weapon set 1"
+    s.record.checked.push("Passives/0/1")
+    let path = route(s, 0, 0)
+    assert preview_next(s.tree, path, s.guide.sections[0].stages[0].rows, false, 3).is_empty()
+}

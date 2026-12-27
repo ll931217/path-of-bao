@@ -44,7 +44,19 @@ priv fn sync_planners(mut saved: Saved, names: Map<str, str>) -> u64 needs { std
             continue
         }
         let digest = source_digest(source)
+        let parts = link.path.replace("\\", "/").split("/")
+        let origin = "${saved.game}/BuildPlanner/${parts[parts.len() - 1]}"
         let profile = saved.profiles.get(name) ?? Character {}
+        let previous = profile.planner
+        let key = progress_key(name, digest)
+        if previous != digest && saved.origins.lookup(previous) == .Some(origin.clone()) && !saved.guides.contains(key) {
+            if saved.guides.lookup(progress_key(name, previous)) is .Some(record) &&
+                load_guide(archived(previous), names) is .Some(old) {
+                let carried = carry(record, revision(old), revision(guide))
+                saved.guides.insert(move key, move carried)
+            }
+        }
+        saved.origins.insert(digest.clone(), move origin)
         if profile.selected.is_empty() || profile.selected == profile.planner {
             profile.selected = digest.clone()
         }

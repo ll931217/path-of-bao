@@ -64,3 +64,13 @@ test "displayed local defences already include mods, requirements are not bonuse
     assert stats.get("Armour")? == 90 && stats.get("Strength")? == 5
     assert item_changes("Rarity: Normal\nBoots", "Armour: 40").contains("? → 40")
 }
+
+test "PoB weapon bases, modifier ranges and colon notes constrain automatic progress" {
+    let row = Row { title: "Weapon 1", detail: "Rarity: Rare\nAim\nShortbow\nItem Level: 20\nLife: 80\n{range:0.5}(120-160)% increased Physical Damage" }
+    let item = "Rarity: Rare\nWind\nShortbow\n+80 to maximum Life\n140% increased Physical Damage"
+    let fit = assess_item(row, item)
+    assert fit.total == 3 && fit.matched == 3
+    assert assess_item(row, item.replace("Shortbow", "Wand")).matched == 2
+    assert assess_item(row, item.replace("140%", "139%")).matched == 2
+    assert item_stat("Life ≤ 20").is_none()
+}
