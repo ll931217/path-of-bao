@@ -29,7 +29,7 @@ priv fn skill_click(mut watch: SkillWatch, x: i32, y: i32, mask: u32, now: i64) 
     late <= 250_000
 }
 
-priv fn poll_skill_click(mut watch: SkillWatch, window: u64, now: i64) -> bool needs { X11 } {
+priv fn skill_pointer(window: u64) -> Option<(i32, i32, u32)> needs { X11 } {
     let display = X11.display()
     let root: u64 = 0
     let child: u64 = 0
@@ -40,10 +40,16 @@ priv fn poll_skill_click(mut watch: SkillWatch, window: u64, now: i64) -> bool n
     let mask: u32 = 0
     X11.trap(display)
     let ok = X11.pointer(X11.xdisplay(display), window, mut root, mut child, mut rx, mut ry, mut x, mut y, mut mask)
-    if X11.untrap(display) != 0 || ok == 0 {
+    if X11.untrap(display) != 0 || ok == 0 { return .None }
+    .Some((x, y, mask))
+}
+
+priv fn poll_skill_click(mut watch: SkillWatch, window: u64, now: i64) -> bool needs { X11 } {
+    let .Some(point) = skill_pointer(window) else {
         watch = SkillWatch {}
         return false
     }
+    let (x, y, mask) = point
     skill_click(mut watch, x, y, mask, now)
 }
 

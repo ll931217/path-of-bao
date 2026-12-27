@@ -35,7 +35,7 @@ priv fn help_menu() -> u64 needs { Gtk, std.mem.Arena } {
     help_topic(body, "SKILL SWITCHES",
         "Flip a switch to set progress manually. Select AUTO to resume tracking. Scrolling away keeps the last result. Refresh a linked export to confirm removals.")
     help_topic(body, "GEM CHANGES",
-        "Link unknown? Show the skill name and sockets together, then press Ctrl+Alt+G. Use this shortcut after switching windows too. Hovering can identify a missing gem. Refresh a linked export to confirm swaps.")
+        "Link unknown? Show the skill name and sockets together, then press Ctrl+Alt+G. If a gem is still unticked, hover it and press Ctrl+Alt+G again without scrolling. Refresh a linked export to confirm swaps.")
     help_topic(body, "MANUAL CONTROLS",
         "Ctrl+Alt+B toggles the overlay. Scans and tracking continue with just the manager open. With the overlay on, Ctrl+Alt+Enter toggles the selected checklist entry.")
     Gtk.show(scroll)

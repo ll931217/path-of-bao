@@ -71,17 +71,8 @@ priv fn resolve_icons(mut memory: SocketMemory, mut skills: Vec<SkillHeading>, r
 }
 
 priv fn hover_position(window: u64, height: i32) -> (i32, i32) needs { X11 } {
-    let display = X11.display()
-    let root: u64 = 0
-    let child: u64 = 0
-    let rx: i32 = 0
-    let ry: i32 = 0
-    let x: i32 = 0
-    let y: i32 = 0
-    let mask: u32 = 0
-    X11.trap(display)
-    let ok = X11.pointer(X11.xdisplay(display), window, mut root, mut child, mut rx, mut ry, mut x, mut y, mut mask)
-    if X11.untrap(display) != 0 || ok == 0 || height < 600 { return (0, 0) }
+    if height < 600 { return (0, 0) }
+    let (x, y, _) = skill_pointer(window) ?? return (0, 0)
     (x * 1200 / height, y * 1200 / height)
 }
 
