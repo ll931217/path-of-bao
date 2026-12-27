@@ -6,6 +6,7 @@ pub struct Record {
     pub section: str = "",
     pub positions: Map<str, u64> = Map.new(),
     pub checked: Vec<str> = [],
+    pub unchecked_gear: Vec<str> = [],
     pub unchecked_skills: Vec<str> = [],
     pub scan_added: Vec<str> = [],
 }
@@ -24,6 +25,7 @@ pub struct Saved {
     pub game: str = "",
     pub character: str = "",
     pub profiles: Map<str, Character> = Map.new(),
+    pub origins: Map<str, str> = Map.new(),
     pub library: Map<str, str> = Map.new(),
     pub loadouts: Map<str, Loadout> = Map.new(),
     pub scans: Map<str, Vec<Row>> = Map.new(),

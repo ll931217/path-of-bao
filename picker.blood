@@ -1,7 +1,7 @@
 namespace bao
 
 priv struct Picker {
-    character: u64, add: u64, build: u64,
+    character: u64, add: u64, build: u64, refresh: u64,
     names: Vec<str> = [], builds: Vec<str> = [],
     person: i32 = -1, selected: i32 = -1,
     tracker: Tracker = Tracker {},
@@ -27,7 +27,9 @@ priv fn make_picker(body: u64) -> Picker needs { Gtk } {
     let character = selector()
     let add = Gtk.toggle(c"+ NEW")
     let build = selector()
-    let gems = Gtk.toggle(c"LINK GEMS")
+    let refresh = Gtk.toggle(c"REFRESH")
+    Gtk.tooltip(refresh, c"Review changes from the original file or pobb.in link")
+    let gems = Gtk.toggle(c"LINK EXPORT")
     Gtk.tooltip(add, c"Add a character by name")
     Gtk.tooltip(build, c"Choose a saved build. + starts separate progress for this character.")
     Gtk.add(line, styled(Gtk.label(c"CHARACTER"), c"muted"))
@@ -35,8 +37,9 @@ priv fn make_picker(body: u64) -> Picker needs { Gtk } {
     Gtk.add(line, add)
     Gtk.add(line, styled(Gtk.label(c"BUILD"), c"muted"))
     Gtk.pack(line, build, 1, 1, 0)
+    Gtk.add(line, refresh)
     Gtk.add(line, gems)
-    Picker { character, add, build, gems }
+    Picker { character, add, build, refresh, gems }
 }
 
 priv fn short_text(value: str, limit: u64) -> str {
@@ -53,6 +56,7 @@ priv fn hud_identity(s: Session) -> str {
 }
 
 priv fn refresh_picker(mut p: Picker, s: Session) needs { Gtk, std.mem.Arena } {
+    Gtk.sensitive(p.refresh, if s.saved.origins.contains(s.digest) { 1 } else { 0 })
     p.pending = -1
     Gtk.tooltip(p.gems, ctext(if s.saved.link.path.is_empty() { "Link a character JSON or a PoB character export for the selected profile" } else { "Watching ${s.saved.link.path}. Click to change or stop." }))
     Gtk.clear(p.character)

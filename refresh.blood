@@ -1,0 +1,128 @@
+namespace bao
+
+priv fn pob_folders() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
+    let choices: Vec<str> = [std.sys.Env.var("BAO_POB_BUILDS") ?? ""]
+    for root in game_roots() {
+        let docs = std.path.parent(root) ?? continue
+        for folder in ["Path of Building 2", "Path of Building PoE2", "Path of Building", "Path of Building - PoE2"] {
+            choices.push("$docs/$folder/Builds")
+        }
+    }
+    let home = std.sys.Env.var("HOME") ?? ""
+    choices.push("$home/.local/share/Path of Building 2/Builds")
+    choices.push("$home/.config/Path of Building 2/Builds")
+    let folders: Vec<str> = []
+    for path in choices {
+        if !path.starts_with("/") { continue }
+        let dir = std.sys.Fs.resolve(path) ?? continue
+        let info = std.sys.Fs.stat(dir) ?? continue
+        if info.kind is .Dir && !folders.contains(dir) { folders.push(dir.clone()) }
+    }
+    folders
+}
+
+priv struct Revision {
+    keys: Map<str, str> = Map.new(),
+    labels: Map<str, str> = Map.new(),
+}
+
+priv fn revision(guide: Guide) -> Revision {
+    let result = Revision {}
+    for section in guide.sections {
+        for i in 0..section.stages.len() {
+            let stage = section.stages[i]
+            for j in 0..stage.rows.len() {
+                let row = stage.rows[j]
+                let id = "${section.title}/$i/$j"
+                let parts: Vec<str> = [section.title.clone(), stage.title.clone(), std.json.encode(row)]
+                let hash = source_digest(std.json.encode(parts))
+                result.keys.insert(hash.clone(), if result.keys.contains(hash) { "" } else { id.clone() })
+                let info = short_text(combine(row.title, " · ", row.detail), 150)
+                result.labels.insert(id.clone(), "${section.title} / ${stage.title} / $info")
+            }
+        }
+    }
+    result
+}
+
+priv fn changed_lines(before: Revision, after: Revision, sign: str) -> str {
+    let lines = ""
+    for hash in before.keys.keys_view() {
+        let id = before.keys.get(hash) ?? continue
+        if id.is_empty() || !(after.keys.get(hash) ?? "").is_empty() { continue }
+        let line = before.labels.get(id) ?? continue
+        lines.push("$sign $line\n")
+        if lines.len() > 24000 { lines.push("…\n"); break }
+    }
+    lines
+}
+
+priv fn carry(record: Record, before: Revision, after: Revision) -> Record {
+    let index = Map.new<str, str>()
+    for hash in before.keys.keys_view() {
+        let from = before.keys.get(hash) ?? continue
+        let to = after.keys.get(hash) ?? continue
+        if !from.is_empty() && !to.is_empty() { index.insert(from.clone(), to.clone()) }
+    }
+    let next = Record { section: record.section.clone() }
+    for id in record.checked { if index.lookup(id) is .Some(key) { next.checked.push(key.clone()) } }
+    for id in record.scan_added { if index.lookup(id) is .Some(key) { next.scan_added.push(key.clone()) } }
+    for id in record.unchecked_skills { if index.lookup(id) is .Some(key) { next.unchecked_skills.push(key.clone()) } }
+    for id in record.unchecked_gear { if index.lookup(id) is .Some(key) { next.unchecked_gear.push(key.clone()) } }
+    if record.positions.lookup("Gear/weapon-set") is .Some(set) { next.positions.insert("Gear/weapon-set", set) }
+    next
+}
+
+priv fn review(parent: u64, summary: str) -> bool needs { Gtk, std.mem.Arena } {
+    let dialog = Gtk.dialog()
+    defer { Gtk.destroy(dialog) }
+    Gtk.title(dialog, c"Review guide changes")
+    Gtk.transient(dialog, parent)
+    Gtk.size(dialog, 640, 480)
+    let scroll = Gtk.scroll(0, 0)
+    Gtk.pack(Gtk.content(dialog), scroll, 1, 1, 0)
+    let body = Gtk.box_new(1, 6)
+    Gtk.add(scroll, body)
+    Gtk.border(body, 16)
+    let _ = label(body, summary, "", true)
+    let _ = Gtk.add_button(dialog, c"Cancel", -6)
+    let _ = Gtk.add_button(dialog, c"Use updated guide", -3)
+    Gtk.show(dialog)
+    Gtk.run(dialog) == -3
+}
+
+priv fn refresh_source(mut ui: Manager, mut s: Session, names: Map<str, str>)
+    needs { Gtk, std.mem.Arena, std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let path = s.saved.origins.get(s.digest) ?? return
+    let source = if path.starts_with("https://") { fetch_build(path) } else { guide_file(path) }
+    let digest = source_digest(strip_bom(source))
+    if digest == s.digest { message(ui, c"Guide is already up to date.", false); return }
+    let .Some(next) = load_guide(source, names) else {
+        message(ui, c"Could not refresh the guide. Keeping the saved version.", true)
+        return
+    }
+    let .Some(old) = load_guide(archived(s.digest), names) else {
+        message(ui, c"Previous guide unavailable. Open the new guide separately.", true)
+        return
+    }
+    let from = revision(old)
+    let to = revision(next)
+    let key = progress_key(s.saved.character, digest)
+    let record = s.saved.guides.get(key) ?? carry(s.record, from, to)
+    let summary = "${old.title} → ${next.title}\n${record.checked.len()} checks in the updated guide. Previous version kept. Duplicate rows require review.\n\n"
+    summary.push(changed_lines(from, to, "−"))
+    summary.push(changed_lines(to, from, "+"))
+    if !review(ui.window, summary) || Gtk.visible(ui.window) == 0 { return }
+    if !archive(source) { message(ui, c"Could not save the updated guide.", true); return }
+    s.saved.guides.insert(move key, move record)
+    s.saved.origins.insert(digest.clone(), move path)
+    if import_guide(mut ui, mut s, source, names) { save_progress(ui, mut s) }
+}
+
+test "guide refresh preserves reordered checks but drops ambiguous and changed requirements" {
+    let old = revision(load_guide(r#"{"name":"Alpha","skills":["Arc","Fire","Ice","Ice"]}"#, Map.new()) ?? Guide {})
+    let new = revision(load_guide(r#"{"name":"Beta","skills":["Ice","Arc","Fireball"]}"#, Map.new()) ?? Guide {})
+    let record = carry(Record { checked: ["Skills/0/0","Skills/0/1","Skills/0/2"] }, old, new)
+    assert record.checked.len() == 1 && record.checked[0] == "Skills/0/1"
+    assert changed_lines(new, old, "+").contains("Fireball")
+}

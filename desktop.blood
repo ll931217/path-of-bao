@@ -59,6 +59,8 @@ priv fn open_file(mut ui: Manager, mut s: Session, path: str, names: Map<str, st
         return
     }
     if import_guide(mut ui, mut s, text, names) {
+        s.saved.origins.insert(s.digest.clone(), path.clone())
+        Gtk.sensitive(ui.picker.refresh, 1)
         save_progress(ui, mut s)
     }
 }
@@ -144,11 +146,19 @@ priv fn dispatch(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<
         keys.panels.due = 0
         return
     }
+    if clicked(ui.picker.refresh) {
+        refresh_source(mut ui, mut s, names)
+        return
+    }
     if clicked(ui.paste) {
         // GTK may process a close event while waiting on another clipboard owner.
         let input = clipboard_text().trim()
         let text = if input.starts_with("https://") { fetch_build(input) } else { input.clone() }
         if Gtk.visible(ui.window) != 0 && import_guide(mut ui, mut s, text, names) {
+            if !pobb_raw(input).is_empty() {
+                s.saved.origins.insert(s.digest.clone(), input.clone())
+                Gtk.sensitive(ui.picker.refresh, 1)
+            }
             save_progress(ui, mut s)
         }
         return

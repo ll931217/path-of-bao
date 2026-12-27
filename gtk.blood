@@ -147,6 +147,7 @@ priv extern service Gtk {
     fn add_button(dialog: u64, label: std.ffi.CStr, response: i32) -> u64 = "gtk_dialog_add_button"
     fn default_response(dialog: u64, response: i32) = "gtk_dialog_set_default_response"
     fn home_dir() -> std.ffi.CStr = "g_get_home_dir"
+    fn shortcut(dialog: u64, path: std.ffi.CStr, error: u64) -> i32 = "gtk_file_chooser_add_shortcut_folder"
     fn set_folder(dialog: u64, path: std.ffi.CStr) -> i32 = "gtk_file_chooser_set_current_folder"
     fn filter_new() -> u64 = "gtk_file_filter_new"
     fn pattern(filter: u64, glob: std.ffi.CStr) = "gtk_file_filter_add_pattern"
@@ -183,10 +184,10 @@ priv fn clipboard_text() -> str needs { Gtk } {
     owned_text(Gtk.paste(Gtk.clipboard(Gtk.atom(c"CLIPBOARD", 0))))
 }
 
-priv fn choose_path(parent: u64, mode: str, game: str) -> str needs { Gtk, std.mem.Arena } {
+priv fn choose_path(parent: u64, mode: str, game: str) -> str needs { Gtk, std.mem.Arena, std.sys.Env, std.sys.Fs } {
     let folder = mode == "folder"
     let gems = mode == "gems"
-    let title = if gems { c"Link a character export for equipped gems" } else if folder { c"Select the game settings folder" } else if mode == "open" { c"Open build guide" } else { c"Install into game folder" }
+    let title = if gems { c"Link a character export for skills, gear and stats" } else if folder { c"Select the game settings folder" } else if mode == "open" { c"Open build guide" } else { c"Install into game folder" }
     let dialog = Gtk.chooser(title, parent, if folder { 2 } else { 0 }, 0)
     defer { Gtk.destroy(dialog) }
     let _ = Gtk.add_button(dialog, c"Cancel", -6)
@@ -198,8 +199,9 @@ priv fn choose_path(parent: u64, mode: str, game: str) -> str needs { Gtk, std.m
     Gtk.default_response(dialog, -3)
     if !folder {
         let filter = Gtk.filter_new()
-        Gtk.filter_name(filter, if gems { c"Character (.json, .xml, .txt)" } else if mode == "open" { c"Guides (.build, .xml, .txt)" } else { c"Game files (.build, .filter)" })
+        Gtk.filter_name(filter, if gems { c"Character (.json, .xml, .txt)" } else if mode == "open" { c"Guides (.build, .zip, .xml, .txt)" } else { c"Game files (.build, .filter)" })
         Gtk.pattern(filter, if gems { c"*.[jJ][sS][oO][nN]" } else { c"*.[bB][uU][iI][lL][dD]" })
+        if mode == "open" { Gtk.pattern(filter, c"*.[zZ][iI][pP]") }
         if mode == "open" || gems {
             Gtk.pattern(filter, c"*.[xX][mM][lL]")
             Gtk.pattern(filter, c"*.[tT][xX][tT]")
@@ -207,6 +209,9 @@ priv fn choose_path(parent: u64, mode: str, game: str) -> str needs { Gtk, std.m
             Gtk.pattern(filter, c"*.[fF][iI][lL][tT][eE][rR]")
         }
         Gtk.filter_add(dialog, filter)
+    }
+    if mode == "open" || gems {
+        for dir in pob_folders() { let _ = Gtk.shortcut(dialog, ctext(dir), 0) }
     }
     if gems { let _ = Gtk.set_folder(dialog, Gtk.home_dir()) }
     if !game.is_empty() && !gems && mode != "install" {
