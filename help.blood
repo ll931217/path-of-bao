@@ -28,6 +28,14 @@ priv fn help_menu() -> u64 needs { Gtk, std.mem.Arena } {
     help_topic(body, "03   IF A POINT IS MISSING",
         "Check stage and game folder. Show the tree start and press Ctrl+Alt+G, or fix checks in List.")
     Gtk.add(body, Gtk.separator(0))
+    help_topic(body, "GUIDE AND CHARACTER",
+        "Paste a PoB code or pobb.in link, or open a guide file or planner ZIP. Refresh lets you review revisions. Use Link export for your own character.")
+    help_topic(body, "OVERVIEW",
+        "Check next steps, milestones and saved stats against guide targets. Simulate in PoB2 uses a linked PoB2 export and the optional local engine.")
+    help_topic(body, "GEAR",
+        "With the HUD visible, hover an item in game and press Ctrl+C. Or use Compare copied item in Overview. Review estimates before swapping. Flip a switch to override gear progress or use AUTO to resume. Find Upgrade lets you review a trade search.")
+    help_topic(body, "PASSIVE PREVIEW",
+        "Preview up to 3, 5 or 10 points in gold. Hover the summary for effects and pending refunds. Find cycles through names and effects on this layer.")
     help_topic(body, "PANEL SCANS",
         "C · Character     G · Skills     P · Passives\nG scans visible skills and sockets. Click or drag gems in Skills to rescan.")
     help_topic(body, "SKILL LINKS",

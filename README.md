@@ -1,6 +1,6 @@
 # Path of Bao
 
-Follow a Path of Building guide in a click-through GTK overlay on Linux with i3 and X11. The application and its tests are written in [Blood](https://github.com/anomalyco/blood). One native executable decodes guides locally, manages files and calls GTK3, Xlib, XCB and Tesseract directly. The overlay never reads game memory or sends game input.
+Follow a Path of Building guide in a click-through GTK overlay on Linux with i3 and X11. The native app and its core tests are written in [Blood](https://github.com/anomalyco/blood). One native executable decodes guides locally, manages files and calls GTK3, Xlib, XCB and Tesseract directly. The overlay never reads game memory or sends game input.
 
 ![Path of Bao manager showing skill links, gear checks and the passive route for a sample Stormweaver build](assets/screenshots/manager.png)
 
@@ -28,7 +28,17 @@ Use **Main** or **Swap** in Gear to view one weapon set at a time. Shared equipm
 
 For offline Gear icons, use the same Python dependencies and run `python tools/fetch_gear_art.py`, then reopen the app. This caches common leveling items from [PoE2DB](https://poe2db.tw/us/Helmets). Add `--all` to fetch more bases and uniques across the supported categories. Cards try the item name or the base on the first line of the planner note, then representative slot art, then a built-in symbol. No guide data is sent.
 
-**The overlay is optional.** Leave the manager running on another i3 workspace or monitor. Tracking, linked exports and focused-game scans continue with the overlay hidden. Closing the manager stops the app. Choose **Help** in the top bar for the in-app guide to character tracking, gem changes, scans and shortcuts. Press **Esc** or click outside the menu to close it. Copy the export code from Path of Building and click **Paste PoB code**. This also accepts long or multiline exports. Links require the underlying code. **Open build** also accepts local XML, text codes and PoE2 planner files. To start with a specific guide, use `./path-of-bao --hud "/path/to/guide.build"`.
+**The overlay is optional.** Leave the manager running on another i3 workspace or monitor. Tracking, linked exports and focused-game scans continue with the overlay hidden. Closing the manager stops the app. Choose **Help** in the top bar for the in-app guide to character tracking, gem changes, scans and shortcuts. Press **Esc** or click outside the menu to close it.
+
+## Import and refresh a guide
+
+Use **Paste code / URL** for a PoB export or a link of the form `https://pobb.in/<id>`. Only links trigger a download. The app requests the raw export with an eight-second timeout, a 2 MiB limit and no redirects.
+
+**Open build** accepts XML, text codes, PoE2 planner files and multi-stage planner ZIPs such as Mobalytics exports. ZIPs are read in archive order without extracting files to disk. Keep each archive under 6 MiB with at most 40 compatible `.build` or planner `.json` files for the same class, 2 MiB per file and 8 MiB expanded in total. The file chooser includes discovered PoB directories. Set `BAO_POB_BUILDS` to an absolute directory to add another shortcut.
+
+Use **Refresh** to review additions and removals from the original file or link. Accepting a revision keeps the previous guide. Unique, unchanged rows in the same named stage keep their checks and overrides even if reordered. Review changed and duplicate rows manually. Previously used revisions restore their own progress. A pasted code alone has no refresh source.
+
+To start with a specific guide, use `./path-of-bao --hud "/path/to/guide.build"`.
 
 The progress bar and guide transitions use [Blood’s motion library](https://github.com/anomalyco/blood/tree/v0.0.22/pkg/motion). For immediate changes without springs or fades, run `BAO_REDUCED_MOTION=1 ./path-of-bao`.
 
@@ -44,6 +54,15 @@ At startup and when selecting **Game folder**, Path of Bao reads PoE2’s `activ
 
 A fresh level-up or death notice for a saved character switches to their build. The highest matching level label in each section, such as `Level 15`, `Lv 30` or `Levels 35–45`, selects the stage. Other stages remain manual. Historical messages never switch profiles.
 
+## Overview and gear
+
+Open **Overview** in the top bar for prioritized next steps, upcoming milestones and a comparison of saved character stats with guide targets. Check the export date before making decisions. A dash means the value is unavailable. The two builds may use different skills, buffs or calculation settings.
+
+- Use **Link export** for your own PoB2 build or character JSON. Relink once if you previously used Link gems. Gear checks use the saved equipment, including supported base names, uniques and modifier requirements. Each matching gear card lists the individual checks. Unrecognized text or ambiguous slots can require manual confirmation. Use the switch to override a result and **AUTO** to resume detection.
+- With the HUD visible and the game focused, hover an item and press **Ctrl+C**. The overlay reads the clipboard once after a short delay and previews English item text for up to 12 seconds. Navigate to dismiss it. **Compare copied item** in Overview also works with the HUD hidden. Compare the slot, matching requirements and possible attribute or resistance losses. These estimates cover recognized modifiers only.
+- Choose **Find Upgrade** on an active gear card. Review the league, category, maximum level, budget and required or optional modifiers. Check the unmapped requirements before choosing **Open trade search**. This opens the official site in your browser. Path of Bao never fetches listings or places orders.
+- For a recalculation, link your character's PoB2 XML or export code and choose **Simulate in PoB2**. Try a copied item, runes, supports, passives or a respec. The optional [local engine](SIMULATIONS.md) uses private temporary copies of the export and any requested item text. Normal comparisons do not save the clipboard. Character JSON alone cannot run simulations.
+
 ## Following a passive tree
 
 Skills, Gear and Passives share one page. Click a section heading or a row to focus it in the compact HUD. Each section has its own stage selector when multiple stages exist. Drag the dividers to resize the panes. Divider positions survive stage and build changes until you quit.
@@ -53,6 +72,8 @@ Choose **Show Notes** beside the build title to read the author's notes in a res
 - A red ring marks the next reachable point. Red nodes are already taken and white nodes are planned. Scroll over the map to zoom around the pointer or use **−** and **+**. Drag the background to pan. **Center** returns to your selection and **Overview** fits the route on screen. Click a planned node to inspect it, **Next** to return to the recommendation, or **Ascendancy** to inspect a separate ascendancy point.
 - Spend the point in game and leave the tree open. The overlay updates when the client confirms the allocation. For manual tracking, click **Mark taken** or press **Ctrl+Alt+Enter** with Passives focused in the HUD. To correct a manual check, select the node and choose **Undo**, or toggle it in **List**.
 - The app prefers points connected to your most recently checked node. It uses guide order to break ties or pick another branch at a dead end. A PoB export can contain a final set of nodes without an author-specified leveling order. Review refunds, weapon-set changes and disconnected nodes in **List**. The app never spends a point for you.
+
+Choose **Next 3**, **Next 5** or **Next 10** to preview shared points in gold. The number limits the preview. Check your available points in game. Hover the summary for effects and planned refunds. Hover a node to inspect its cost and any shorter route outside the guide. Enter a name or effect and press **Find** repeatedly to cycle through this layer, starting with guide matches. **Center** returns to your selection. Previewing leaves progress unchanged.
 
 ![Passives HUD with a red ring around Elemental Force, the next point above Elemental Damage](assets/screenshots/passives-hud.png)
 
@@ -87,7 +108,7 @@ The login lines do not include your name or equipped gems. Direct account access
 The PoE2 logs tested here recorded passive changes but provided no reliable gem equip or removal notices. Path of Bao compares two kinds of updates separately for each character.
 
 - **Skills scans** compare visible names. **Newly visible** and **Out of view** can also result from scrolling or text recognition. **Support visible** reports a newly recognized support or link. For example, **Chain → Arc** means Chain was visible in Arc’s sockets. Moving Chain to Spark updates the link even if the same gems stay visible. A support can disappear from the scan when its socket becomes unreadable. This never counts as an unequip.
-- **Link gems** compares successive valid snapshots from your character export. The first sets the baseline. Refresh the same file after changing gems. The manager and visible HUD report **Equipped** and **Unequipped** for changes in skill and support counts. Moving a support between skills or changing only its level, quality or notes does not count as a swap. The snapshot changes only when the file is refreshed.
+- **Link export** compares successive valid snapshots from your character export. The first sets the baseline. Refresh the same file after changing gems. The manager and visible HUD report **Equipped** and **Unequipped** for changes in skill and support counts. Moving a support between skills or changing only its level, quality or notes does not count as a swap. The snapshot changes only when the file is refreshed.
 
 ### Scan the focused game
 
@@ -119,12 +140,12 @@ Both scan modes work with the HUD hidden. The scanner checks the standard unmodi
 
 ### Link a character export
 
-**Link gems** watches one file at a time and stores a read-only snapshot for each character in **Skills**.
+**Link export** watches one file at a time and saves the available skills, equipment and PoB statistics for each character.
 
-- **Path of Building 2** — Import your actual character into PoB, save the XML or put its exported code in a text file, select the matching character in Path of Bao and click **Link gems**. Choose that file. The active skill set stays bound to this character. Refresh the character in PoB and save to the same path to update. A planned guide can look identical to a character export, so only link a build that reflects what you have equipped.
+- **Path of Building 2** — Import your actual character into PoB, save the XML or put its exported code in a text file, select the matching character in Path of Bao and click **Link export**. Choose that file. The active skill set stays bound to this character. Refresh the character in PoB and save to the same path to update. A planned guide can look identical to a character export, so only link a build that reflects what you have equipped.
 - **Character JSON** — If you already have a local [Get Character response](https://www.pathofexile.com/developer/docs/reference#characters) for PoE2, choose its JSON file. The initial link opens the named character. On subsequent file changes, Path of Bao switches profiles automatically when `character.current` is true. The file must include `character.skills`, with supports inside each skill’s `socketedItems`. An external source must keep this file up to date. Path of Bao does not fetch it.
 
-The app checks the linked file every two seconds. An unchanged file cannot identify a new login. Missing or incomplete exports leave the last valid snapshot in place. Use **Link gems → Stop watching** to disconnect the file and keep saved snapshots. Viewing equipped skills leaves your planned skills and checklist intact.
+The app checks the linked file every two seconds. An unchanged file cannot identify a new login. Missing or incomplete exports leave the last valid snapshot in place. Use **Link export → Stop watching** to disconnect the file and keep saved snapshots. Viewing equipped skills leaves your planned skills and checklist intact.
 
 ## Overlay controls
 
@@ -151,11 +172,21 @@ Confirm the detected settings folder under **Documents → My Games**. Lutris pr
 
 Existing files are never replaced. Rename a new file to keep both versions. The destination filesystem must support hard links for atomic installation. Basic file checks cannot guarantee compatibility with every game patch.
 
+## Optional AI client access
+
+Run `./path-of-bao --report` for a read-only JSON summary of the saved selection. To use it from an MCP client, configure a local stdio server with command `uv` and arguments `run`, `--script`, and the absolute path to `tools/bao_mcp.py`. It uses the executable in the repository root unless you set `BAO_BINARY` to another absolute path.
+
+The server provides `next_steps`, `character_stats`, `equipment`, `skill_links` and the `review_build` prompt. The client can share results with its AI provider. Only enable this in a client you trust. Treat imported guide text as data and check the source date before acting on suggestions.
+
 ## Verify
 
 ```sh
 blood check && blood lint && blood build -o path-of-bao
 BAO_TEST_X11=1 xvfb-run -a blood test --engine native
+ruff check tools && ruff format --check tools
+uv run --with mcp==1.30.0 --with mypy mypy --strict tools/bao_*.py tools/test_bao_*.py
+uv run --with mcp==1.30.0 python tools/test_bao_mcp.py
+python -m unittest tools.test_bao_sim
 ```
 
 The desktop test needs a disposable X11 display. It takes the clipboard and grabs shortcuts to verify import, progress, login confirmation, OCR on an offscreen label, snapshot refresh, simultaneous sections, passive routing and click-through behavior. Installation tests use temporary game folders. A plain `blood test` runs without accessing your desktop.

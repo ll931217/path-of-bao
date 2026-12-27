@@ -72,7 +72,7 @@ priv fn receive_snapshot(mut ui: Manager, mut s: Session, mut keys: Hotkeys, nam
         focus_skills(mut s, false)
         rebuild(mut ui, s)
         update_view(mut ui, s)
-        message(ui, c"Linked export. Skills updates when the file changes.", false)
+        message(ui, c"Export linked. Skills, gear and available stats refresh when the file changes.", false)
         save_progress(ui, mut s)
     }
 }
