@@ -103,10 +103,11 @@ priv fn refresh_picker(mut p: Picker, s: Session) needs { Gtk, std.mem.Arena } {
 }
 
 priv fn new_character(parent: u64) -> str needs { Gtk } {
-    let dialog = app_dialog(parent, c"Add character", c"ADD CHARACTER")
+    let dialog = app_dialog(parent, c"Add character", c"Add character")
     defer { Gtk.destroy(dialog) }
-    let box = Gtk.content(dialog)
-    Gtk.border(box, 18)
+    let box = Gtk.box_new(1, 0)
+    Gtk.add(Gtk.content(dialog), box)
+    Gtk.border(box, 16)
     let entry = Gtk.entry()
     Gtk.request(entry, 300, -1)
     Gtk.placeholder(entry, c"In-game character name")

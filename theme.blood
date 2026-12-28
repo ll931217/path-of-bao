@@ -71,7 +71,8 @@ button:hover { background: @hover; border-color: @muted; }
 button:active { background: @edge; }
 button:checked { background: @selected; border-color: @action; }
 entry:focus { border-color: @action; }
-button:focus, switch:focus { outline: 1px solid @ink; outline-offset: -3px; }
+button:focus { outline: 1px solid @ink; outline-offset: -3px; }
+switch:focus { outline: 1px solid @ink; outline-offset: 2px; }
 button.primary, button.suggested-action {
   color: @canvas; background: @action; border-color: transparent; outline-color: @canvas;
 }
@@ -90,7 +91,7 @@ button:disabled, switch:disabled { opacity: 0.5; }
 .bao button.resume label { font-size: 12px; }
 switch {
   background: @border; color: transparent; border: 0; border-radius: 2px; padding: 3px;
-  min-width: 34px; min-height: 13px; box-shadow: none; outline-offset: 2px;
+  min-width: 34px; min-height: 13px; box-shadow: none;
   transition: background-color 180ms ease-out;
 }
 switch:checked { background: @accent; }
@@ -191,13 +192,14 @@ scrollbar slider:hover { background: @muted; }
 
 .bao-dialog, .bao-dialog headerbar, .bao-dialog actionbar,
 .bao-dialog placessidebar, .bao-dialog toolbar { background: @canvas; color: @ink; }
+.bao-dialog .dialog-action-area { margin: 12px 16px; }
 .bao-dialog treeview, .bao-dialog list, .bao-dialog viewport, .bao-dialog textview text {
   background: @surface; color: @ink;
 }
+.bao-dialog list > row { margin: 0; border-radius: 0; box-shadow: none; }
 .bao-dialog row:hover, .bao-dialog treeview:hover { background: @hover; }
-.bao-dialog row:selected, .bao-dialog treeview:selected, entry selection {
-  background: #8c1426; color: @ink;
-}
+.bao-dialog list > row:selected { background: @selected; box-shadow: inset 3px 0 @accent; }
+.bao-dialog treeview:selected, entry selection { background: #8c1426; color: @ink; }
 """
 
 test "GTK accepts the application stylesheet" {
