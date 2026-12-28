@@ -74,10 +74,8 @@ priv fn carry(record: Record, before: Revision, after: Revision) -> Record {
 }
 
 priv fn review(parent: u64, summary: str) -> bool needs { Gtk, std.mem.Arena } {
-    let dialog = Gtk.dialog()
+    let dialog = app_dialog(parent, c"Review guide changes", c"Use updated guide")
     defer { Gtk.destroy(dialog) }
-    Gtk.title(dialog, c"Review guide changes")
-    Gtk.transient(dialog, parent)
     Gtk.size(dialog, 640, 480)
     let scroll = Gtk.scroll(0, 0)
     Gtk.pack(Gtk.content(dialog), scroll, 1, 1, 0)
@@ -85,8 +83,6 @@ priv fn review(parent: u64, summary: str) -> bool needs { Gtk, std.mem.Arena } {
     Gtk.add(scroll, body)
     Gtk.border(body, 16)
     let _ = label(body, summary, "", true)
-    let _ = Gtk.add_button(dialog, c"Cancel", -6)
-    let _ = Gtk.add_button(dialog, c"Use updated guide", -3)
     Gtk.show(dialog)
     Gtk.run(dialog) == -3
 }

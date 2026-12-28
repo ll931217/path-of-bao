@@ -185,6 +185,15 @@ priv fn clipboard_text() -> str needs { Gtk } {
     owned_text(Gtk.paste(Gtk.clipboard(Gtk.atom(c"CLIPBOARD", 0))))
 }
 
+priv fn app_dialog(parent: u64, title: std.ffi.CStr, action: std.ffi.CStr) -> u64 needs { Gtk } {
+    let dialog = styled(Gtk.dialog(), c"bao-dialog")
+    Gtk.title(dialog, title)
+    Gtk.transient(dialog, parent)
+    let _ = Gtk.add_button(dialog, c"Cancel", -6)
+    let _ = styled(Gtk.add_button(dialog, action, -3), c"primary")
+    dialog
+}
+
 priv fn choose_path(parent: u64, mode: str, game: str) -> str needs { Gtk, std.mem.Arena, std.sys.Env, std.sys.Fs } {
     let folder = mode == "folder"
     let gems = mode == "gems"

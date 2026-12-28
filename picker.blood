@@ -103,11 +103,8 @@ priv fn refresh_picker(mut p: Picker, s: Session) needs { Gtk, std.mem.Arena } {
 }
 
 priv fn new_character(parent: u64) -> str needs { Gtk } {
-    let dialog = Gtk.dialog()
+    let dialog = app_dialog(parent, c"Add character", c"ADD CHARACTER")
     defer { Gtk.destroy(dialog) }
-    Gtk.title(dialog, c"Add character")
-    Gtk.transient(dialog, parent)
-    Gtk.add_class(Gtk.style(dialog), c"bao-dialog")
     let box = Gtk.content(dialog)
     Gtk.border(box, 18)
     let entry = Gtk.entry()
@@ -115,8 +112,6 @@ priv fn new_character(parent: u64) -> str needs { Gtk } {
     Gtk.placeholder(entry, c"In-game character name")
     Gtk.enter_default(entry, 1)
     Gtk.add(box, entry)
-    let _ = Gtk.add_button(dialog, c"Cancel", -6)
-    let _ = styled(Gtk.add_button(dialog, c"ADD CHARACTER", -3), c"primary")
     Gtk.default_response(dialog, -3)
     Gtk.show(dialog)
     if Gtk.run(dialog) != -3 { return "" }

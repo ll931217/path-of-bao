@@ -64,11 +64,8 @@ priv fn trade_fields(mut fields: Vec<TradeField>, box: u64, stats: Map<str, u64>
 // No network access during review. Only the final URL is sent to GTK.
 priv fn trade_dialog(ui: Manager, s: Session, row: Row) needs { Gtk, std.mem.Arena } {
     let defaults = trade_plan(s, row)
-    let dialog = Gtk.dialog()
+    let dialog = app_dialog(ui.window, c"Find an upgrade · PoE2 Trade", c"Open trade search")
     defer { Gtk.destroy(dialog) }
-    Gtk.title(dialog, c"Find an upgrade · PoE2 Trade")
-    Gtk.transient(dialog, ui.window)
-    Gtk.add_class(Gtk.style(dialog), c"bao-dialog")
     Gtk.size(dialog, 580, 610)
     let scroll = Gtk.scroll(0, 0)
     Gtk.policy(scroll, 2, 1)
@@ -108,8 +105,6 @@ priv fn trade_dialog(ui: Manager, s: Session, row: Row) needs { Gtk, std.mem.Are
         let _ = label(box, "Not filtered\n${std.text.join(defaults.skipped, "\n")}", "muted", true)
     }
     let warning = label(Gtk.content(dialog), "", "error", true)
-    let _ = Gtk.add_button(dialog, c"Cancel", -6)
-    let _ = styled(Gtk.add_button(dialog, c"Open trade search", -3), c"primary")
     Gtk.show(dialog)
     while Gtk.run(dialog) == -3 {
         let selected = Gtk.choice(category)

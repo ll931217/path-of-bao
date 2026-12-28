@@ -11,10 +11,8 @@ priv fn simulation_request(ui: Manager, s: Session) -> Simulation needs { Gtk, s
         message(ui, c"Confirm a character and link their PoB2 XML or export code first.", true)
         return Simulation {}
     }
-    let dialog = Gtk.dialog()
+    let dialog = app_dialog(ui.window, c"Simulate with local PoB2", c"Simulate")
     defer { Gtk.destroy(dialog) }
-    Gtk.title(dialog, c"Simulate with local PoB2")
-    Gtk.transient(dialog, ui.window)
     Gtk.size(dialog, 480, 320)
     let box = Gtk.box_new(1, 9)
     Gtk.border(box, 16)
@@ -27,8 +25,6 @@ priv fn simulation_request(ui: Manager, s: Session) -> Simulation needs { Gtk, s
     let points = trade_field(trade_line(box, "Passive points"), "5")
     let goals: Vec<str> = ["dps", "ehp", "no_loss"]
     let goal = trade_choices(trade_line(box, "Passive goal"), goals, "dps")
-    let _ = Gtk.add_button(dialog, c"Cancel", -6)
-    let _ = Gtk.add_button(dialog, c"Simulate", -3)
     Gtk.show(dialog)
     if Gtk.run(dialog) != -3 || Gtk.visible(ui.window) == 0 { return Simulation {} }
     let job = Simulation { mode: modes[Gtk.choice(mode).to_u64()].clone(), link: link.clone() }
