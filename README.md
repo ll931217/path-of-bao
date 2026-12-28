@@ -2,7 +2,9 @@
 
 Follow a Path of Building guide in a click-through GTK overlay on Linux with i3 and X11. The native app and its core tests are written in [Blood](https://github.com/anomalyco/blood). One native executable decodes guides locally, manages files and calls GTK3, Xlib, XCB and Tesseract directly. The overlay never reads game memory or sends game input.
 
-![Path of Bao manager showing skill links, gear checks and the passive route for a sample Stormweaver build](assets/screenshots/manager.png)
+[![Path of Bao in action. Follow the red passive ring, spot a missing support and compare a drop with Ctrl+C.](docs/ad/preview.webp)](docs/ad/path-of-bao.mp4?raw=true)
+
+[Download the 15-second ad with sound](docs/ad/path-of-bao.mp4?raw=true) · 1080p at 60 fps · [Bloodshot source](docs/ad/bao_spot.blood.in)
 
 ## Run
 
@@ -47,6 +49,8 @@ The progress bar and guide transitions use [Blood’s motion library](https://gi
 1. Choose **Character** or use **+ New** with the exact in-game name. The previous guide and checklist are available under **Unassigned**.
 2. Paste a code, open a guide or choose from **Build**. Builds already associated with this character come first. A **+** before a build means it will start a separate checklist for this character. Importing the same source again restores its progress.
 3. Each character remembers its last build. Each character and build pair keeps independent rows, stages and checks. Choosing a character with neither a build nor a snapshot hides the HUD and releases navigation shortcuts.
+
+![Path of Bao manager showing skill links, gear checks and the passive route for a sample Stormweaver build](assets/screenshots/manager.png)
 
 At startup and when selecting **Game folder**, Path of Bao reads PoE2’s `active_builds` from `poe2_production_Config.ini`. It imports available local files from `BuildPlanner` and keeps the characters even when their files are missing. Choosing another guide overrides the planner selection. These actions leave the game files untouched.
 
