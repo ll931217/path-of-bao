@@ -4,7 +4,7 @@ Follow a Path of Building guide in a click-through GTK overlay on Linux with i3 
 
 [![Path of Bao in action. Follow the red passive ring, spot a missing support and compare a drop with Ctrl+C.](docs/ad/preview.webp)](docs/ad/path-of-bao.mp4?raw=true)
 
-[Download the 15-second ad with sound](docs/ad/path-of-bao.mp4?raw=true) · 1080p at 60 fps · [Bloodshot source](docs/ad/bao_spot.blood.in)
+[Download the 15-second ad with sound](docs/ad/path-of-bao.mp4?raw=true) · 1080p at 60 fps · [Bloodshot film](docs/ad/bao_spot.blood.in) · [Baku 3D dial](docs/ad/dial.js)
 
 ## Run
 

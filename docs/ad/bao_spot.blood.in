@@ -1,11 +1,16 @@
-/// Follow the red ring. A 15-second Bloodshot film for Path of Bao.
+/// Follow the red ring. A 15-second Bloodshot + Baku film for Path of Bao.
 /// Use a dedicated anomalyco/bloodshot checkout at be0aff7dfc4c786be875f89c8e23a345dcdda708.
 /// From its root, set BAO to this repository's absolute path and run
 /// ./scripts/bloodshot setup
 /// mkdir -p target/bao
 /// cp "$BAO"/assets/fonts/*.ttf "$BAO"/assets/screenshots/*.png target/bao/
 /// cp "$BAO/docs/ad/bao_spot.blood.in" src/examples/flagship/bao_spot.blood
-/// sed '/<rect /d' "$BAO/assets/icon.svg" | rsvg-convert -w 768 -h 768 -o target/bao/mark.png
+/// With Baku 0.7.5 on PATH, use a fresh session and output directory.
+/// ba --session bao-film session.reset --width 1080 --height 1080 --fps 60
+/// ba --session bao-film script "$BAO/docs/ad/dial.js" --root "$PWD"
+/// ba --session bao-film render.sequence --out_dir "$PWD/target/bao/dial" --frame_start 1 --frame_end 300 --strict_warnings true
+/// ba --session bao-film session.shutdown
+/// ffmpeg -framerate 60 -pattern_type glob -i 'target/bao/dial/frame_*.png' -c:v copy target/bao/dial.mov
 /// ffmpeg -i "$BAO/docs/ad/score.flac" target/bao/score.wav
 /// ./scripts/bloodshot verify bao_spot
 /// ./target/bao_spot --render target/path-of-bao.mp4 --preset print
@@ -15,7 +20,6 @@ namespace bloodshot.bao_spot
 priv const NIGHT: ui.Color = ui.Color.srgb(10u8, 10u8, 10u8, 1.0)
 priv const INK: ui.Color = ui.Color.srgb(250u8, 250u8, 250u8, 1.0)
 priv const MUTED: ui.Color = ui.Color.srgb(180u8, 180u8, 180u8, 1.0)
-priv const EDGE: ui.Color = ui.Color.srgb(80u8, 80u8, 80u8, 1.0)
 priv const RUBY: ui.Color = ui.Color.srgb(255u8, 70u8, 90u8, 1.0)
 priv const CRIMSON: ui.Color = ui.Color.srgb(220u8, 31u8, 58u8, 1.0)
 priv const DISPLAY: u8 = 21u8
@@ -41,44 +45,14 @@ priv fn plate(mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w:
     let _ = bloodshot.draw_panel_spec(mut v, key, ui.Rect.new(x, y, w, h), bloodshot.PanelSpec { fill: color })
 }
 
-// An orrery built out of the map's allocated, planned and recommended nodes.
-priv fn dial(mut v: ui.View<bloodshot.PreviewMsg>, t: u64, x: f32, y: f32, scale: f32) {
-    let spin = bloodshot.secs(t) * 0.19
-    let r = 196.0 * scale
-    ring(mut v, "rim", x, y, r + 17.0, 0.85, EDGE)
-    ring(mut v, "rail", x, y, r, 1.3, MUTED)
-    ring(mut v, "core", x, y, r * 0.66, 1.2, EDGE)
-    ring(mut v, "track", x, y, r * 0.85, 1.0, EDGE)
-    for i in 0..72 {
-        let a = i.to_f32() * 0.08726646 + spin
-        let large = i % 6 == 0
-        let rad: f32 = if large { 4.4 } else { 1.2 }
-        let h = r + 8.5
-        ring(mut v, "tick$i", x + h * std.f32.cos(a), y + h * std.f32.sin(a), rad,
-            if large { 1.6 } else { 1.0 }, if large { MUTED } else { EDGE })
-    }
-    for i in 0..8 {
-        let a = i.to_f32() * 0.7853982 - spin
-        let cx = x + r * 0.85 * std.f32.cos(a)
-        let cy = y + r * 0.85 * std.f32.sin(a)
-        let hot = i == 5
-        let on = i < 5 && t >= bloodshot.ms(i * 200)
-        ring(mut v, "socket$i", cx, cy, 15.0, 2.0, if hot { RUBY } else { MUTED })
-        ring(mut v, "bead$i", cx, cy, 10.5, if on { 9.0 } else { 3.0 }, if on { RUBY } else { INK })
-        if hot { ring(mut v, "focus", cx, cy, 21.0 + 2.0 * std.f32.sin(spin * 31.0), 2.5, RUBY) }
-    }
-}
-
-priv fn cover(mut v: ui.View<bloodshot.PreviewMsg>, mut s: bloodshot.Stage, t: u64, end: bool) {
-    let lock = settle(t, 0, 820)
-    let drift = bloodshot.secs(t)
-    let x = 708.0 - drift * 2.0
-    dial(mut v, t, x, 270.0, 0.91 + 0.08 * lock)
-    let side = 185.0 + 32.0 * lock
-    s.image(1u32, ui.Rect.new(x - side * 0.5, 270.0 - side * 0.5, side, side), 1.0)
+// The last and first cards share one continuous move across the loop boundary.
+priv fn cover(mut v: ui.View<bloodshot.PreviewMsg>, mut s: bloodshot.Stage, t: u64, end: bool, dial: bloodshot.VideoPlate) {
+    let local = if end { t } else { t + bloodshot.ms(3000) }
+    let lock = settle(local, 0, 820)
+    s.video(dial, local, ui.Rect.new(461.0, 24.0, 492.0, 492.0), 1.0)
     title(mut v, mut s, "eyebrow", "POE 2    /    LINUX OVERLAY", 54.0, 49.0, 16.0, MUTED)
     title(mut v, mut s, "path", "PATH OF", 48.0, 84.0 + (1.0 - lock) * 18.0, 124.0, INK)
-    title(mut v, mut s, "bao", "BAO", 47.0, 220.0 + (1.0 - settle(t, 90, 740)) * 22.0, 166.0, RUBY)
+    title(mut v, mut s, "bao", "BAO", 47.0, 220.0 + (1.0 - settle(local, 90, 740)) * 22.0, 166.0, RUBY)
     let footer = if end { "github.com/ll931217/path-of-bao" } else { "Keep your build in sight." }
     title(mut v, mut s, "foot", footer, 54.0, 449.0, 20.0, INK)
 }
@@ -115,13 +89,12 @@ priv fn question(mut v: ui.View<bloodshot.PreviewMsg>, mut s: bloodshot.Stage, t
 
 priv fn route(mut v: ui.View<bloodshot.PreviewMsg>, mut s: bloodshot.Stage, t: u64) {
     question(mut v, mut s, t, Card { section: "01    /    PASSIVES", line: "WHERE", accent: "NEXT?", caption: "Follow the red ring." }, 109.0, false)
-    if t < bloodshot.ms(2000) {
-        let w = 383.0 + 23.0 * settle(t, 0, 1850)
-        detail(mut v, mut s, 2u32, ui.Rect.new(0.0, 0.0, 387.0, 433.0), 674.0, 270.0, w)
-    } else {
-        let zoom = settle(t, 2000, 2100)
-        detail(mut v, mut s, 2u32, ui.Rect.new(80.0, 168.0, 226.0, 154.0), 674.0, 270.0, 472.0 + 29.0 * zoom)
-        let wave = bloodshot.ramp(t, bloodshot.ms(2050), bloodshot.ms(1340))
+    let push = settle(t, 1900, 640)
+    let crop = ui.Rect.new(80.0 * push, 168.0 * push, 387.0 - 161.0 * push, 433.0 - 279.0 * push)
+    let w = 383.0 + 23.0 * settle(t, 0, 1850) + 71.0 * push + 24.0 * settle(t, 2190, 1810)
+    detail(mut v, mut s, 2u32, crop, 674.0, 270.0, w)
+    if t >= bloodshot.ms(2170) {
+        let wave = bloodshot.ramp(t, bloodshot.ms(2170), bloodshot.ms(1340))
         s.layer_begin(v, bloodshot.gpu.LayerTransform {})
         ring(mut v, "echo", 674.0, 270.0, 51.0 + 99.0 * wave, 2.2, bloodshot.with_alpha(RUBY, 1.0 - wave))
         s.layer_end(v)
@@ -132,33 +105,36 @@ priv fn skills(mut v: ui.View<bloodshot.PreviewMsg>, mut s: bloodshot.Stage, t: 
     question(mut v, mut s, t, Card { section: "02    /    SKILLS", line: "MISSING", accent: "A LINK?", caption: "Check each support." }, 101.0, true)
     let rise = settle(t, 0, 700)
     let x = 673.0 + 15.0 * (1.0 - rise)
-    if t < bloodshot.ms(1500) {
-        detail(mut v, mut s, 3u32, ui.Rect.new(24.0, 255.0, 545.0, 309.0), x, 270.0, 489.0)
-    } else {
-        let w = 451.0 + 22.0 * settle(t, 1500, 1500)
-        detail(mut v, mut s, 3u32, ui.Rect.new(24.0, 359.0, 233.0, 102.0), x, 270.0, w)
+    let push = settle(t, 1400, 640)
+    let crop = ui.Rect.new(24.0, 255.0 + 104.0 * push, 545.0 - 312.0 * push, 309.0 - 207.0 * push)
+    let w = 489.0 - 38.0 * push + 22.0 * settle(t, 1650, 1350)
+    detail(mut v, mut s, 3u32, crop, x, 270.0, w)
+    if t >= bloodshot.ms(1700) {
         s.layer_begin(v, bloodshot.gpu.LayerTransform {})
-        ring(mut v, "missing", x + w * 51.5 / 233.0, 270.0 + w * 25.0 / 233.0,
-            46.0 + 19.0 * (1.0 - settle(t, 1650, 690)), 3.2, RUBY)
+        // Track the gem's centre (192, 435) through the same uniform scale as the screenshot.
+        let k = w / crop.w
+        let cx = x + (192.0 - crop.x - crop.w * 0.5) * k
+        let cy = 270.0 + (435.0 - crop.y - crop.h * 0.5) * k
+        ring(mut v, "missing", cx, cy, 45.0 + 6.0 * (1.0 - settle(t, 1700, 620)), 3.2, RUBY)
         s.layer_end(v)
     }
 }
 
 priv fn gear(mut v: ui.View<bloodshot.PreviewMsg>, mut s: bloodshot.Stage, t: u64) {
-    question(mut v, mut s, t, Card { section: "03    /    GEAR", line: "AN", accent: "UPGRADE?", caption: "Compare a drop in game." }, 90.0, false)
+    question(mut v, mut s, t, Card { section: "03    /    GEAR", line: "AN", accent: "UPGRADE?", caption: "Hover a drop to compare." }, 90.0, false)
     let drop = settle(t, 0, 690)
     detail(mut v, mut s, 3u32, ui.Rect.new(583.0, 255.0, 417.0, 274.0), 684.0, 240.0 - (1.0 - drop) * 23.0, 439.0)
-    let down = settle(t, 910, 100) - settle(t, 1100, 230)
+    let down = settle(t, 940, 100) - settle(t, 1170, 240)
     let y = 425.0 + down * 5.0
     plate(mut v, "key", 574.0, y, 220.0, 55.0, bloodshot.mix_color(INK, RUBY, down))
     title(mut v, mut s, "copy", "Ctrl + C", 634.0, y + 13.0, 21.0, NIGHT)
 }
 
 @derive(Copy)
-pub struct Spot {}
+pub struct Spot { dial: bloodshot.VideoPlate }
 
 impl bloodshot.Painter for Spot {
-    fn draw(_r: Spot, sample: bloodshot.Sample, mut s: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    fn draw(rig: Spot, sample: bloodshot.Sample, mut s: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
         let t = sample.t_ns
         let light = t >= bloodshot.ms(6000) && t < bloodshot.ms(9000)
         let crimson = ui.Color.srgb(32u8, 10u8, 16u8, 1.0)
@@ -166,16 +142,16 @@ impl bloodshot.Painter for Spot {
         let ground = if light { INK } else { bloodshot.mix_color(NIGHT, crimson, 0.20 + 0.08 * beat) }
         let style = v.style(ui.Style { bg: .Some(ground) })
         v.stack("root", ui.Box { style, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
-            if t < bloodshot.ms(2000) { cover(mut v, mut s, t, false) }
+            if t < bloodshot.ms(2000) { cover(mut v, mut s, t, false, rig.dial) }
             else if t < bloodshot.ms(6000) { route(mut v, mut s, t - bloodshot.ms(2000)) }
             else if light { skills(mut v, mut s, t - bloodshot.ms(6000)) }
             else if t < bloodshot.ms(12000) { gear(mut v, mut s, t - bloodshot.ms(9000)) }
-            else { cover(mut v, mut s, t - bloodshot.ms(12000), true) }
+            else { cover(mut v, mut s, t - bloodshot.ms(12000), true, rig.dial) }
         }
     }
 }
 
-priv fn scene() -> bloodshot.Scene<Spot> fails { bloodshot.Error } {
+priv fn scene(dial: bloodshot.VideoPlate) -> bloodshot.Scene<Spot> fails { bloodshot.Error } {
     let seq = bloodshot.Seq.new()
     let cuts: Vec<u64> = []
     let names = ["Title", "Passives", "Ring", "Skills", "Missing", "Gear", "Download"]
@@ -188,11 +164,11 @@ priv fn scene() -> bloodshot.Scene<Spot> fails { bloodshot.Error } {
     }
     let duration = bloodshot.ms(15000)
     seq.seek(duration)
-    let images = ["mark", "passives-hud", "manager"]
+    let images = ["passives-hud", "manager"]
     let files: Vec<bloodshot.ImageSpec> = []
     for i in 0..images.len() {
         let name = images[i]
-        files.push(bloodshot.ImageSpec { slot: 1u32 + i.to_u32(), path: "target/bao/$name.png" })
+        files.push(bloodshot.ImageSpec { slot: 2u32 + i.to_u32(), path: "target/bao/$name.png" })
     }
     let clips: Vec<bloodshot.AudioClip> = [bloodshot.AudioClip.single("target/bao/score.wav")]
     for time in [1950u64, 3950, 5950, 7450, 8950, 10000, 11950] {
@@ -202,7 +178,7 @@ priv fn scene() -> bloodshot.Scene<Spot> fails { bloodshot.Error } {
     bloodshot.Scene<Spot> {
         title: "Path of Bao / Follow the red ring", duration_ns: duration, tl: seq.compile_timeline()?,
         spec: bloodshot.CanvasSpec { shutter_samples: bloodshot.SubSamples(8u8), shutter_deg: bloodshot.ShutterDeg(110u16), ..bloodshot.CanvasSpec.hd1080p60() },
-        rig: Spot {}, auto_glide: true, cuts: move cuts, images: move files, audio: move clips,
+        rig: Spot { dial }, auto_glide: true, cuts: move cuts, images: move files, audio: move clips,
         fonts: [bloodshot.FontSpec { slot: DISPLAY, spec: "target/bao/anton.ttf" },
             bloodshot.FontSpec { slot: MONO, spec: "target/bao/openmono-brand-700.ttf" }]
     }
@@ -210,7 +186,13 @@ priv fn scene() -> bloodshot.Scene<Spot> fails { bloodshot.Error } {
 
 pub fn main() -> u8 {
     provide { bloodshot.FilmHost } {
-        let film = try { scene()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        let source = try { bloodshot.VideoSource.open("target/bao/dial.mov")? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        defer source.close()
+        if source.info.frame_count != 300 || source.info.duration_ns != bloodshot.ms(5000) {
+            std.sys.Stdio.eprintln("Expected five seconds of Baku footage at 60 fps")
+            return 1u8
+        }
+        let film = try { scene(source.plate())? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
         bloodshot.run_cli(film)
     }
 }
