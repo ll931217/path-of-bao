@@ -29,6 +29,10 @@ priv fn tip_escape(value: str) -> str {
     value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 }
 
+priv fn tip_header(title: str, stamp: str) -> str {
+    "<span foreground='$ACTION' size='small'><b>${tip_escape(stamp)}</b></span>\n<b>${tip_escape(title)}</b>"
+}
+
 priv fn passive_tooltip(point: TreePoint, base: str, path: Route, rows: Vec<Row>) -> str {
     let index = path.plan.get(point.id) ?? rows.len()
     let planned = index < rows.len()
@@ -59,10 +63,9 @@ priv fn passive_tooltip(point: TreePoint, base: str, path: Route, rows: Vec<Row>
         }
     }
     let stamp = combine(kind, "   ·   ", state)
-    let header = "<span foreground='#ff5267' size='small'><b>$stamp</b></span>\n<b>${tip_escape(title)}</b>"
-    let body = combine(header, "\n", tip_escape(effects))
+    let body = combine(tip_header(title, stamp), "\n", tip_escape(effects))
     if note.is_empty() { return body }
-    "$body\n<span foreground='#bdbdbd'>${tip_escape(short_text(note, 240))}</span>"
+    "$body\n<span foreground='$MUTED'>${tip_escape(short_text(note, 240))}</span>"
 }
 
 priv fn dismiss_hover(mut hover: TreeHover) needs { Gtk } {
@@ -93,7 +96,7 @@ priv fn update_hover(mut t: TreeView, s: Session, rows: Vec<Row>) needs { Gtk, s
     Gtk.width(title, std.num.clamp((t.width - 80) / 14, 24, 52))
     let text = passive_tooltip(point, s.guide.base, t.path, rows)
     let cost = preview_cost(s, t.path, rows, point)
-    if !cost.is_empty() { text.push("\n<span foreground='#ffc976'>${tip_escape(cost)}</span>") }
+    if !cost.is_empty() { text.push("\n<span foreground='$GOLD'>${tip_escape(cost)}</span>") }
     Gtk.markup(title, ctext(text))
     Gtk.show(box)
     let minimum: i32 = 0

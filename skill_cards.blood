@@ -164,7 +164,7 @@ priv fn refresh_skill(mut p: Pane, record: Record, stage: Stage, i: u64) -> bool
             let source = if stage.links[i].evidence == "EXPORT" { "Export" } else { "Scan" }
             if state == .Partial { "Partial · $source" } else { "Complete · $source" }
         }
-    let colour = if state == .Complete { "#a8d6a0" } else if state == .Partial { "#ffcc7a" } else { "#c3b8a6" }
+    let colour = if state == .Complete { SUCCESS } else if state == .Partial { GOLD } else { MUTED }
     Gtk.markup(p.skill_labels[i], ctext("<span foreground='$colour'>$text</span>"))
     state == .Complete
 }

@@ -126,7 +126,7 @@ priv fn gear_card(mut p: Pane, row: Row, i: u64, icons: Map<str, str>, result: A
     Gtk.valign(rim, 3)
     let icon = cached_picture(icons, gear_icon_key(icons, row, face))
     if icon == 0 {
-        icon = diagram("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><path d='${slot_path(row.title)}' stroke='#e3bf7b' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round' fill='#392c1c'/></svg>")
+        icon = diagram("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><path d='${slot_path(row.title)}' stroke='$DETAIL' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round' fill='$EDGE'/></svg>")
     }
     let image = if icon != 0 { icon } else { styled(Gtk.label(ctext(gem_initials(row.title))), c"gem-initials") }
     Gtk.request(image, 32, 32)

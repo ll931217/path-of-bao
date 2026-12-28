@@ -197,23 +197,23 @@ priv fn tree_picture(t: TreeView, s: Session, id: str, asc: bool, mut dots: Map<
             let planned = d.planned && e.planned
             let future = (t.preview.steps.contains(key) && (e.lit || t.preview.steps.contains(other))) ||
                 (d.lit && t.preview.steps.contains(other))
-            let color = if future { "#ffc976" } else if d.lit && e.lit { "#dc1f3a" } else if planned { "#aeaeae" } else { "#292929" }
+            let color = if future { GOLD } else if d.lit && e.lit { ACCENT } else if planned { MUTED } else { EDGE }
             let weight: i32 = if !planned { 1 } else if full { 2 } else { 3 }
             let line = "<path d='M${d.x} ${d.y} L${e.x} ${e.y}' stroke='$color' stroke-width='$weight'/>"
             if planned { edges.push(line) } else { svg.push(line) }
         }
         let pos = "cx='${d.x}' cy='${d.y}'"
-        let ink = if d.lit { "#dc1f3a" } else if d.planned { "#fafafa" } else { "#424242" }
+        let ink = if d.lit { ACCENT } else if d.planned { INK } else { BORDER }
         if !t.preview.hits.is_empty() && t.preview.hits[t.preview.at] == key {
             halo.push("<circle $pos r='${d.radius + 17}' stroke='#58d9fb' fill='none' stroke-width='3'/>")
         }
-        let fill = if t.preview.steps.contains(key) { "#ffc976" } else if d.lit { "#dc1f3a" } else { "#101010" }
+        let fill = if t.preview.steps.contains(key) { GOLD } else if d.lit { ACCENT } else { SURFACE }
         let stroke: i32 = if d.planned && !full { 3 } else { 1 }
         nodes.push("<circle $pos r='${d.radius}' fill='$fill' stroke='$ink' stroke-width='$stroke'/>")
-        if d.planned && !full && d.radius >= 10 { nodes.push("<circle $pos r='${d.radius - 5}' fill='none' stroke='#fafafa'/>") }
+        if d.planned && !full && d.radius >= 10 { nodes.push("<circle $pos r='${d.radius - 5}' fill='none' stroke='$INK'/>") }
         let row = t.path.plan.get(key) ?? continue
         if t.path.next == row.to_i32() || row == t.focus {
-            let rim = if t.path.next == row.to_i32() || t.path.ascend == row.to_i32() { "#ff354f" } else { "#fafafa" }
+            let rim = if t.path.next == row.to_i32() || t.path.ascend == row.to_i32() { ACTION } else { INK }
             let r = d.radius + if full { 4 } else { 8 }
             halo.push("<circle $pos r='$r' stroke='$rim' fill='none' stroke-width='3'/>")
             if !full { halo.push("<circle $pos r='${r + 5}' stroke='$rim' fill='none' opacity='.55'/>") }
