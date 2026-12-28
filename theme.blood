@@ -1,201 +1,212 @@
 namespace bao
 
-// Blood's landing page uses Anton for the mark and OpenMono for the printed sheet.
+// GTK, Pango markup and the SVG renderer share these colors. Use the brighter
+// red for small text and actions, reserving crimson for the mark and progress.
+priv const CANVAS: str = "#0a0a0a"
+priv const SURFACE: str = "#141414"
+priv const EDGE: str = "#303030"
+priv const BORDER: str = "#505050"
+priv const INK: str = "#fafafa"
+priv const DETAIL: str = "#dedede"
+priv const MUTED: str = "#b4b4b4"
+priv const ACCENT: str = "#dc1f3a"
+priv const ACTION: str = "#ff465a"
+priv const SUCCESS: str = "#98dfa8"
+priv const GOLD: str = "#ffc976"
+
 priv const STYLE: str = """
-@define-color canvas #0a0a0a;
-@define-color surface #121212;
-@define-color edge #303030;
-@define-color ink #fafafa;
-@define-color muted #adadad;
-@define-color accent #dc1f3a;
-window, menu, tooltip, popover { background-color: @canvas; color: @ink; }
+@define-color canvas $CANVAS;
+@define-color surface $SURFACE;
+@define-color edge $EDGE;
+@define-color border $BORDER;
+@define-color ink $INK;
+@define-color detail $DETAIL;
+@define-color muted $MUTED;
+@define-color accent $ACCENT;
+@define-color action $ACTION;
+@define-color success $SUCCESS;
+@define-color gold $GOLD;
+@define-color hover #202020;
+@define-color selected #2b1419;
+@define-color error_text #ff7888;
+
+window, menu, tooltip, popover { background: @canvas; color: @ink; }
 window, button, label, entry, menuitem, treeview {
   font: 15px "OpenMono Kinky", "JetBrains Mono", monospace; text-shadow: none;
 }
-.bao label, .hud label { color: @ink; }
+.bao label, .hud label, .bao-dialog label, .bao-dialog image { color: @ink; }
 .bao .brand, .hud .brand, .bao .empty-title {
   font: 38px "Anton", "Impact", "DejaVu Sans Condensed", sans-serif;
   color: @accent; letter-spacing: 0.25px;
 }
 .bao .empty-title { font-size: 34px; color: @ink; }
 .bao .heading, .hud .heading { font: bold 24px "OpenMono", "JetBrains Mono", monospace; letter-spacing: -0.5px; }
-.bao .counter, .hud .stamp, button.primary label, .bao button.primary label {
-  font: bold 14px "OpenMono", "JetBrains Mono", monospace; color: @canvas;
+.bao .row-title, .bao-dialog .row-title, .bao .skill-name {
+  font: bold 16px "OpenMono", "JetBrains Mono", monospace;
 }
-.bao .counter { color: @ink; letter-spacing: 0.6px; }
-.bao .muted, .hud .muted, .bao .status, .bao .game { color: @muted; font-size: 14px; }
-.bao .overview { padding: 12px 10px; background: @surface; border-left: 1px solid @edge; }
+.bao .counter, .bao .cue, .hud .stamp, .bao .index, button label {
+  font: bold 14px "OpenMono", "JetBrains Mono", monospace;
+}
+.bao .counter, .bao .cue { letter-spacing: 0.6px; }
+.bao .cue { color: @action; }
+.bao .muted, .hud .muted, .bao-dialog .muted, .bao .status, .bao .game { color: @muted; font-size: 14px; }
+.bao .error, .bao-dialog .error { color: @error_text; }
+.bao .overview { padding: 12px; background: @surface; border-left: 1px solid @edge; }
 .bao .overview label { font-size: 13px; }
-.bao .overview .number { font: bold 13px "DejaVu Sans Mono", monospace; }
+.bao .overview .number { font: bold 13px "OpenMono", "JetBrains Mono", monospace; }
 .bao .overview .muted { font-size: 12px; }
-.bao .skill-card > .skill-status { padding: 6px 11px 0; color: #e3bf7b; }
-.bao .skill-card > button.resume { margin: 0 9px 8px; padding: 3px 7px; min-height: 18px; }
-.bao .skill-card > button.resume label { font-size: 12px; }
-.bao .error { color: #ff667c; }
-.bao list row.skill-row { padding: 4px 6px 5px 1px; border: 0; }
-.bao list row.skill-row:selected { background: transparent; }
-.bao .skill-card {
-  background: #100f0e; border: 1px solid #574632; border-radius: 3px;
-  box-shadow: inset 0 0 0 2px #080706;
-}
-.bao row:selected .skill-card { border-color: #d0ab68; box-shadow: inset 0 0 0 1px #846539; }
-.bao .skill-head {
-  padding: 4px 10px 4px 7px; border-bottom: 1px solid #544635;
-  background: linear-gradient(to bottom, #39342c, #211e1a);
-  box-shadow: inset 0 1px #51483b, inset 0 -1px #090807;
-}
-.bao row:selected .skill-head { background: linear-gradient(to bottom, #504332, #30281e); }
-.bao .skill-name { font: bold 16px "DejaVu Serif", serif; color: #f3dfaf; text-shadow: 0 1px #000; }
-.bao .skill-level { color: #d8c39a; font-size: 13px; }
-.bao .gear-unique { color: #ffa46b; }
-.bao .gear-rare { color: #f6e78e; }
-.bao .gear-magic { color: #aebfff; }
-.bao .gear-detail { padding: 7px 11px 9px; font: 14px "DejaVu Sans", sans-serif; color: #d7cbb8; }
-.bao .skill-status { font-size: 12px; }
-.bao .skill-head button.resume { padding: 2px 6px; min-height: 18px; border-color: #887045; background: #211b13; }
-.bao .skill-head button.resume:hover { background: #493923; border-color: #d0ab68; }
-.bao .skill-head button.resume label { font-size: 12px; color: #f3dfaf; }
-.bao .skill-head switch:disabled { opacity: 0.4; }
-.bao .skill-head switch { background: #171410; border: 1px solid #746144; }
-.bao .skill-head switch:checked { background: #d3ae6b; }
-.bao .skill-head switch slider { background: #dbc59e; }
-.bao .skill-head switch:checked slider { background: #211d18; }
-.bao .skill-icon, .bao .socket {
-  background: #11100d; border: 2px solid #bd9858; border-radius: 3px;
-  box-shadow: 0 0 0 1px #030303, 0 1px 3px 1px #000;
-}
-.bao .socket-strip { padding: 6px 9px 6px 5px; }
-.bao .socket-strip scrollbar.horizontal slider { min-height: 4px; min-width: 28px; }
-.bao .socket-strip viewport .socket-chain { padding: 3px 3px 8px; }
-.bao .link-source { color: #bbaa8e; font: bold 11px "OpenMono", monospace; letter-spacing: 0.7px; }
-.bao .socket-status { color: #ad9f8a; font-size: 13px; }
-.bao .socket-chain {
-  background: linear-gradient(to bottom, transparent 43%, #443521 44%, #211a11 49%, #392e20 54%, transparent 55%);
-}
-.bao .socket, .bao .recess {
-  border-radius: 50%; min-width: 32px; min-height: 32px;
-  box-shadow: 0 0 0 2px #090805, 0 0 0 3px #463a28;
-}
-.bao .recess { background: #0d0c0b; border: 2px solid #2e2821; box-shadow: inset 0 2px 6px 1px #020202; }
-.bao .gem-target:hover .socket, .bao .gem-target:hover .skill-icon {
-  border-color: #ffdf95; box-shadow: 0 0 5px 2px #bd8a45;
-}
-.bao .gem-initials { font: bold 13px "DejaVu Serif", serif; color: #ebd198; }
-.bao .match, .bao .extra {
-  border-radius: 50%; min-width: 15px; min-height: 15px;
-  font: bold 12px sans-serif; color: #09130c; background: #98dfa8;
-}
-.bao .extra { background: #ffca84; }
-tooltip { border: 1px solid #957548; padding: 6px; }
-tooltip label { font: 14px "DejaVu Sans", sans-serif; color: #eee6d6; }
-.bao .row-title { font: bold 16px "OpenMono", "JetBrains Mono", monospace; }
-.bao .index {
-  font: bold 14px "OpenMono", "JetBrains Mono", monospace; color: #969696; padding: 1px 5px; min-width: 19px;
-  transition: color 140ms ease-out, background-color 140ms ease-out;
-}
-.bao list row:selected .index, .hud .stamp {
-  color: @canvas; background: @accent; border-radius: 2px;
-}
 .bao .legend label, .hud .legend label { color: @muted; font-size: 13px; }
 .bao .legend .key, .hud .legend .key {
-  color: @ink; font: bold 12px "OpenMono", "JetBrains Mono", monospace; border: 1px solid #404040;
-  border-radius: 2px; padding: 2px 5px;
+  color: @ink; font: bold 12px "OpenMono", "JetBrains Mono", monospace;
+  border: 1px solid @border; padding: 2px 5px;
 }
+
 button, entry {
-  color: @ink; background: @canvas; border: 1px solid #454545; border-radius: 2px;
+  color: @ink; background: @canvas; border: 1px solid @border; border-radius: 2px;
   box-shadow: none; padding: 5px 12px; min-height: 22px; min-width: 0;
   transition: background-color 130ms ease-out, border-color 130ms ease-out;
 }
-button label, .bao button label { font: bold 14px "OpenMono", "JetBrains Mono", monospace; letter-spacing: 0.3px; }
-button:hover { background: #1b1b1b; border-color: @muted; }
+button label { letter-spacing: 0.3px; }
+button:hover { background: @hover; border-color: @muted; }
 button:active { background: @edge; }
-entry:focus { border-color: @accent; }
-button:focus, switch:focus { outline-color: @ink; outline-offset: 2px; }
-button.primary, button.suggested-action { color: @canvas; background: @accent; border-color: transparent; }
-button.suggested-action label, .bao-dialog button.primary label { color: @canvas; }
-button.primary:hover, button.suggested-action:hover { background: #fa3953; }
-button.primary:active, button.suggested-action:active { background: #c91833; }
-button:disabled, button.primary:disabled { opacity: 0.42; }
+button:checked { background: @selected; border-color: @action; }
+entry:focus { border-color: @action; }
+button:focus, switch:focus { outline: 1px solid @ink; outline-offset: -3px; }
+button.primary, button.suggested-action {
+  color: @canvas; background: @action; border-color: transparent; outline-color: @canvas;
+}
+button.primary label, button.suggested-action label { color: @canvas; }
+button.primary:hover, button.suggested-action:hover { background: #ff7080; }
+button.primary:active, button.suggested-action:active { background: #ef364d; }
+button:disabled, switch:disabled { opacity: 0.5; }
 .bao button.section {
   min-height: 26px; padding: 0 3px; background: transparent; border: 0;
   border-bottom: 3px solid transparent; border-radius: 0;
 }
 .bao button.section label { letter-spacing: 1.1px; font-size: 16px; }
-.bao button.section:checked { border-color: @accent; }
 .bao button.section:hover { border-color: @muted; }
-.bao button.dot {
-  min-height: 0; min-width: 0; padding: 0; background: transparent;
-  border-radius: 50%; border: 1px solid transparent; transition: none;
-}
-.bao button.dot:hover, .bao button.dot:focus { border-color: white; outline: none; }
-.bao .tree { background: #101010; border: 1px solid @edge; }
-.bao .cue { color: #ff4961; font: bold 14px "OpenMono", monospace; letter-spacing: 0.6px; }
-.bao .node-name { font: bold 18px "OpenMono", monospace; }
-.bao .caption { font: bold 13px "OpenMono", monospace; color: @ink; background-color: rgba(16,16,16,0.92); }
-.bao .map-key { font-size: 13px; color: @muted; }
-.bao combobox, .bao combobox box { background: transparent; border: 0; padding: 0; }
-.bao combobox button { background: @canvas; padding: 4px 10px; }
-.bao combobox button:hover { background: @surface; }
-.bao combobox arrow { color: @muted; min-width: 14px; }
-menu, popover { background: @surface; border: 1px solid @edge; padding: 4px; }
-popover.bao-help { border-radius: 2px; }
-menuitem { color: @ink; padding: 7px; }
-menuitem:hover, menuitem:selected { background: @edge; }
-separator { background: @edge; min-height: 1px; }
-.bao paned > separator {
-  min-width: 14px; min-height: 14px; border: 0;
-  background: #555555; box-shadow: inset 0 0 0 6px @canvas; transition: background-color 140ms ease-out;
-}
-.bao paned > separator:hover, .bao paned > separator:active { background-color: @accent; }
-.bao .guide-rows { background: @canvas; border: 0; border-radius: 0; border-top: 1px solid @edge; border-bottom: 1px solid @edge; }
-.bao viewport, .bao list, .hud viewport { background: transparent; padding: 0; }
-.bao list row {
-  background: transparent; padding: 11px 12px 11px 4px; border: 0; border-radius: 0;
-  border-bottom: 1px solid #252525; transition: background-color 140ms ease-out;
-}
-.bao list row:last-child { border-bottom: 0; }
-.bao list row:hover { background-color: #161616; }
-.bao list row:selected { background-color: #201013; }
-.bao list row:focus { outline-width: 0; }
-.bao switch {
-  background: #353535; color: transparent; border: 0; border-radius: 2px; padding: 3px;
-  min-width: 34px; min-height: 13px; box-shadow: none;
+.bao button.section:checked { border-color: @accent; }
+.bao button.resume { padding: 3px 7px; min-height: 18px; }
+.bao button.resume label { font-size: 12px; }
+switch {
+  background: @border; color: transparent; border: 0; border-radius: 2px; padding: 3px;
+  min-width: 34px; min-height: 13px; box-shadow: none; outline-offset: 2px;
   transition: background-color 180ms ease-out;
 }
-.bao switch:checked { background: @accent; }
-.bao switch image { color: transparent; -gtk-icon-shadow: none; }
-.bao switch slider {
+switch:checked { background: @accent; }
+switch:hover { background: #747474; }
+switch:checked:hover { background: @action; }
+switch image, .bao-dialog switch image { color: transparent; -gtk-icon-shadow: none; }
+switch slider {
   background: @ink; border: none; border-radius: 1px;
   min-width: 17px; min-height: 13px; box-shadow: none;
 }
-.bao switch:checked slider { background: @canvas; }
+switch:checked slider { background: @canvas; }
+combobox, combobox box { background: transparent; border: 0; padding: 0; }
+combobox button, .bao-dialog button { padding: 4px 10px; }
+combobox arrow { color: @muted; min-width: 14px; }
+menu, popover, tooltip { background: @surface; border: 1px solid @border; border-radius: 2px; padding: 4px; }
+tooltip { padding: 8px; }
+tooltip label { color: @ink; font-size: 14px; }
+menuitem { color: @ink; padding: 7px; }
+menuitem:hover, menuitem:selected { background: @selected; color: @ink; }
+separator { background: @edge; min-height: 1px; }
+.bao paned > separator {
+  min-width: 14px; min-height: 14px; border: 0;
+  background: @border; box-shadow: inset 0 0 0 6px @canvas; transition: background-color 140ms ease-out;
+}
+.bao paned > separator:hover, .bao paned > separator:active { background-color: @accent; }
 progressbar trough, progressbar progress {
   background: @edge; border: none; border-radius: 0; min-height: 4px; box-shadow: none; transition: none;
 }
 progressbar progress { background: @accent; }
 scrollbar, scrollbar trough { background: transparent; border: none; }
-scrollbar slider { background: #505050; min-width: 5px; min-height: 28px; border: none; }
-.hud { background: @canvas; padding: 14px 16px; border: 1px solid #353535; }
+scrollbar slider { background: @border; min-width: 5px; min-height: 28px; border: none; border-radius: 0; }
+scrollbar slider:hover { background: @muted; }
+
+.bao .guide-rows { background: @canvas; border: 0; border-radius: 0; border-top: 1px solid @edge; border-bottom: 1px solid @edge; }
+.bao viewport, .bao list, .hud viewport { background: transparent; padding: 0; margin: 0; }
+.bao list > row {
+  background: transparent; margin: 0; padding: 10px 12px 10px 6px; border: 0; border-radius: 0;
+  border-left: 3px solid transparent; border-bottom: 1px solid @edge; box-shadow: none;
+  transition: background-color 140ms ease-out, border-color 140ms ease-out;
+}
+.bao list > row.skill-row { padding: 0; }
+.bao list > row:last-child { border-bottom: 0; }
+.bao list > row:hover { background: @hover; }
+.bao list > row:selected { background: @selected; border-left-color: @accent; }
+.bao list > row:focus { outline: 1px solid @muted; outline-offset: -1px; }
+.bao .index { color: @muted; padding: 1px 5px; min-width: 19px; }
+.bao list > row:selected .index, .hud .stamp { color: @canvas; background: @action; border-radius: 0; }
+
+.bao .skill-head { padding: 6px 12px 6px 9px; background: @surface; }
+.bao row:hover .skill-head, .bao row:selected .skill-head { background: transparent; }
+.bao .skill-level, .bao .skill-status, .bao .socket-status { color: @muted; font-size: 13px; }
+.bao .skill-card > .skill-status { padding: 6px 12px 0 9px; }
+.bao .skill-card > button.resume { margin: 0 12px 10px 9px; }
+.bao .link-source { color: @muted; font: bold 12px "OpenMono", "JetBrains Mono", monospace; letter-spacing: 0.7px; }
+.bao .gear-unique { color: #ffa46b; }
+.bao .gear-rare { color: #f6e78e; }
+.bao .gear-magic { color: #aebfff; }
+.bao .gear-detail { padding: 7px 12px 9px 9px; font-size: 14px; color: @detail; }
+.bao .skill-icon, .bao .socket, .bao .recess {
+  background: @canvas; border: 2px solid @border; min-width: 32px; min-height: 32px;
+}
+.bao .socket-strip { padding: 8px 12px 8px 9px; }
+.bao .socket-strip scrollbar.horizontal slider { min-height: 4px; min-width: 28px; }
+.bao .socket-strip viewport .socket-chain { padding: 3px 3px 8px; }
+.bao .socket-chain {
+  background: linear-gradient(to bottom, transparent 47%, @edge 47%, @edge 53%, transparent 53%);
+}
+.bao .socket, .bao .recess { border-radius: 50%; }
+.bao .recess { border-color: @edge; }
+.bao .gem-target:hover .socket, .bao .gem-target:hover .skill-icon { border-color: @action; }
+.bao .gem-initials { font: bold 13px "OpenMono", "JetBrains Mono", monospace; color: @detail; }
+.bao .match, .bao .extra {
+  border-radius: 50%; min-width: 15px; min-height: 15px;
+  font: bold 12px "OpenMono", "JetBrains Mono", monospace; color: @canvas; background: @success;
+}
+.bao .extra { background: @gold; }
+
+.bao button.dot {
+  min-height: 0; min-width: 0; padding: 0; background: transparent;
+  border-radius: 50%; border: 1px solid transparent; transition: none;
+}
+.bao button.dot:hover, .bao button.dot:focus { border-color: @ink; outline: none; }
+.bao .tree { background: @surface; border: 1px solid @edge; }
+.bao .node-name { font: bold 18px "OpenMono", "JetBrains Mono", monospace; }
+.bao .caption { font: bold 13px "OpenMono", "JetBrains Mono", monospace; background: alpha(@surface, 0.92); }
+.bao .map-key { font-size: 13px; color: @muted; }
+.hud { background: @canvas; padding: 14px 16px; border: 1px solid @border; }
 .hud .brand { font-size: 21px; }
 .hud .stamp { padding: 1px 5px; font-size: 13px; }
 .hud .counter { color: @muted; font-size: 13px; }
 .hud .focus { padding: 4px 10px 4px 12px; border-left: 3px solid @accent; }
 .hud .heading { font-size: 19px; }
-.hud .detail { color: #e2e2e2; font-size: 14px; }
+.hud .detail { color: @detail; font-size: 14px; }
 .hud .upcoming { color: @muted; font-size: 13px; }
 .hud progressbar trough, .hud progressbar progress { min-height: 3px; }
 .hud .legend label { font-size: 12px; }
 .hud .legend .key { padding: 1px 4px; font-size: 11px; }
+
 .bao-dialog, .bao-dialog headerbar, .bao-dialog actionbar,
 .bao-dialog placessidebar, .bao-dialog toolbar { background: @canvas; color: @ink; }
-.bao-dialog label, .bao-dialog image { color: @ink; }
 .bao-dialog treeview, .bao-dialog list, .bao-dialog viewport, .bao-dialog textview text {
   background: @surface; color: @ink;
 }
-.bao-dialog row:hover, .bao-dialog treeview:hover { background: @edge; }
+.bao-dialog row:hover, .bao-dialog treeview:hover { background: @hover; }
 .bao-dialog row:selected, .bao-dialog treeview:selected, entry selection {
-  background: #8c1426; color: white;
+  background: #8c1426; color: @ink;
 }
-.bao-dialog button { padding: 4px 8px; }
-.bao-dialog button:checked { background: @edge; }
 """
+
+test "GTK accepts the application stylesheet" {
+    provide { std.sys.Host, Gtk, std.mem.Arena } {
+        if std.sys.Env.var("BAO_TEST_X11") != .Some("1") { return }
+        Gtk.backends(c"x11")
+        assert Gtk.init(0, 0) != 0
+        let css = Gtk.css()
+        defer { Gtk.release(css) }
+        assert Gtk.css_data(css, ctext(STYLE), -1, 0) != 0
+    }
+}
