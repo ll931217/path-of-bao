@@ -8,23 +8,63 @@ test "planner links register characters and respect manual guide overrides" {
         let env = std.sys.EnvMap.from([("HOME", root.clone())])?
         provide { std.sys.Env.Fixed(move env) } {
             let saved = Saved { game: root.clone() }
-            let data = r#"active_builds=[{"character":"Hero","path":"file:C:/x/BuildPlanner/A.build"},{"character":"Other","path":"../missing.build"}]"#
+            let data = r#"active_builds=[{"character":"Hero","path":"file:C:/x/BuildPlanner/A.build"},{"character":"Other","path":"BuildPlanner/missing.build"}]"#
             std.sys.write_text("$root/poe2_production_Config.ini", data)?
             std.sys.Fs.create_dir("$root/BuildPlanner")?
             let text = r#"{"name":"A","passives":["a"]}"#
             std.sys.write_text("$root/BuildPlanner/A.build", text)?
-            assert sync_planners(mut saved, Map.new()) == 1
+            let issues = sync_planners(mut saved, Map.new())
+            assert issues.len() == 1 && !issues.contains("Hero")
+            assert issues.get("Other")? == "Planner unavailable · missing.build"
             assert saved.profiles.len() == 2
             let p = saved.profiles.get("Hero")?
             assert p.selected == source_digest(text)
             assert saved.profiles.get("Other")?.selected.is_empty()
             p.selected = "manual"
             saved.profiles.insert("Hero", move p)
-            assert sync_planners(mut saved, Map.new()) == 1
+            std.sys.write_text("$root/BuildPlanner/missing.build", "bad planner")?
+            assert sync_planners(mut saved, Map.new()).get("Other")? == "Invalid planner · missing.build"
+            std.sys.write_text("$root/BuildPlanner/missing.build", text)?
+            assert sync_planners(mut saved, Map.new()).is_empty()
+            assert saved.profiles.get("Other")?.selected == source_digest(text)
             assert saved.profiles.get("Hero")?.selected == "manual"
             assert planner_text(root, "BuildPlanner/../A.build").is_empty()
             std.sys.Fs.symlink("$root/BuildPlanner/A.build", "$root/BuildPlanner/link.build")?
             assert planner_text(root, "BuildPlanner/link.build").is_empty()
+        }
+    }
+}
+
+test "planner warnings follow the selected character and respect a manual guide" {
+    provide { std.sys.Host, Gtk, X11, DisplayTest, std.mem.Arena } {
+        if std.sys.Env.var("BAO_TEST_X11") != .Some("1") { return }
+        Gtk.backends(c"x11")
+        assert Gtk.init(0, 0) != 0
+        let tmp = std.r#test.TempDir.with_prefix("bao-planner-ui")?
+        defer { std.r#test.TempDir.close_quiet(move tmp) }
+        let root = tmp.path()
+        let env = std.sys.EnvMap.from([("HOME", root.clone()), ("BAO_CLIENT_LOG", "$root/Client.txt")])?
+        provide { std.sys.Env.Fixed(move env) } {
+            std.sys.write_text("$root/Client.txt", "")?
+            std.sys.write_text("$root/poe2_production_Config.ini",
+                r#"active_builds=[{"character":"Hero","path":"BuildPlanner/Live.build"},{"character":"Alt","path":"BuildPlanner/Gone.build"}]"#)?
+            std.sys.Fs.create_dir("$root/BuildPlanner")?
+            std.sys.write_text("$root/BuildPlanner/Live.build", r#"{"name":"Live","skills":["Arc"]}"#)?
+            let s = Session { saved: Saved { game: root.clone(), character: "Hero" } }
+            let keys = Hotkeys {}
+            let ui = manager()
+            defer { Gtk.destroy(ui.hud.window); Gtk.destroy(ui.window); Gtk.release(ui.window) }
+            sync_game(mut ui, mut s, mut keys, Map.new())
+            let status = DisplayTest.label_text(ui.status).to_str()?
+            assert status.contains("Progress saved")
+            let guide = s.digest.clone()
+            choose_character(mut ui, mut s, mut keys, "Alt", Map.new())
+            assert DisplayTest.label_text(ui.status).to_str()?.contains("Gone.build")
+            assert display_selection(mut ui, mut s, mut keys, "Alt", guide, Map.new())
+            assert DisplayTest.label_text(ui.status).to_str()? == status
+            assert owned_text(DisplayTest.tip(ui.picker.character)).contains("Gone.build")
+            choose_character(mut ui, mut s, mut keys, "Hero", Map.new())
+            assert !owned_text(DisplayTest.tip(ui.picker.character)).contains("Gone.build")
         }
     }
 }

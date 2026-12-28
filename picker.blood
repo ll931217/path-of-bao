@@ -5,6 +5,7 @@ priv struct Picker {
     names: Vec<str> = [], builds: Vec<str> = [],
     person: i32 = -1, selected: i32 = -1,
     tracker: Tracker = Tracker {},
+    planner_issues: Map<str, str> = Map.new(),
     needs_identity: bool = false,
     gems: u64, pending: i32 = -1, warned: bool = false,
 }
@@ -77,6 +78,7 @@ priv fn refresh_picker(mut p: Picker, s: Session) needs { Gtk, std.mem.Arena } {
     Gtk.choose(p.character, p.person)
     let who = s.saved.profiles.get(s.saved.character) ?? Character {}
     let hint = if s.saved.character.is_empty() { "Choose a character" } else { "${hud_identity(s)}  ${who.role}" }
+    if p.planner_issues.lookup(s.saved.character) is .Some(issue) { hint.push("\n$issue") }
     Gtk.tooltip(p.character, ctext("$hint\nPress C in game to identify your character. Ctrl+Alt+G rescans."))
     if s.digest.is_empty() {
         p.builds.push("")
@@ -139,6 +141,14 @@ priv fn display_selection(mut ui: Manager, mut s: Session, mut keys: Hotkeys, na
         rebuild(mut ui, s)
         update_view(mut ui, s)
         message(ui, c"Progress saved separately for each character and build.", false)
+    }
+    if ui.picker.planner_issues.lookup(name) is .Some(issue) {
+        let profile = s.saved.profiles.get(name) ?? Character {}
+        if digest.is_empty() {
+            message(ui, ctext("$name · $issue. Choose a saved build or import one."), true)
+        } else if digest == profile.planner {
+            message(ui, ctext("$issue. Using the saved copy."), false)
+        }
     }
     refresh_picker(mut ui.picker, s)
     save_progress(ui, mut s)
@@ -247,7 +257,7 @@ priv fn picker_events(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names:
 
 priv fn sync_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map<str, str>)
     needs { Gtk, X11, std.sys.Env, std.sys.Fs, std.mem.Arena } {
-    let missing = sync_planners(mut s.saved, names)
+    ui.picker.planner_issues = sync_planners(mut s.saved, names)
     ui.picker.tracker = Tracker { path: client_log(s.saved.game) }
     let _ = read_levels(mut ui.picker.tracker, mut s.saved)
     let who = s.saved.character.clone()
@@ -255,7 +265,5 @@ priv fn sync_game(mut ui: Manager, mut s: Session, mut keys: Hotkeys, names: Map
     if !display_selection(mut ui, mut s, mut keys, who, profile.selected, names) { return }
     if ui.picker.tracker.inode == 0 {
         message(ui, c"Client.txt unavailable. Check Game Folder or BAO_CLIENT_LOG. Panel scans still work.", true)
-    } else if missing > 0 {
-        message(ui, c"Some planner files are missing. Choose a saved build or import one.", true)
     }
 }

@@ -28,24 +28,34 @@ priv fn planner_text(game: str, path: str) -> str needs { std.sys.Fs } {
     strip_bom(bytes.to_str() ?? "")
 }
 
-priv fn sync_planners(mut saved: Saved, names: Map<str, str>) -> u64 needs { std.sys.Fs, std.sys.Env } {
-    let missing: u64 = 0
+priv fn sync_planners(mut saved: Saved, names: Map<str, str>) -> Map<str, str> needs { std.sys.Fs, std.sys.Env } {
+    // The client lists every character, including old links unrelated to the active guide.
+    let issues = Map.new<str, str>()
     for link in client_links(saved.game) {
         if !valid_character(link.character) { continue }
         let _ = register_character(mut saved, link.character)
         let name = profile_name(saved, link.character)
-        let source = planner_text(saved.game, link.path)
-        let .Some(guide) = load_guide(source, names) else {
-            missing += 1
-            continue
-        }
-        if !source.starts_with("{") || !archive(source) {
-            missing += 1
-            continue
-        }
-        let digest = source_digest(source)
+        if link.path.is_empty() { continue }
         let parts = link.path.replace("\\", "/").split("/")
-        let origin = "${saved.game}/BuildPlanner/${parts[parts.len() - 1]}"
+        let leaf = parts[parts.len() - 1]
+        let file = if windows_name(leaf) { short_text(leaf, 200) } else { "unknown file" }
+        let source = planner_text(saved.game, link.path)
+        if source.is_empty() {
+            issues.insert(move name, "Planner unavailable · $file")
+            continue
+        }
+        let parsed: Option<Guide> = try native_guide(source, names)
+        let .Some(guide) = parsed else {
+            issues.insert(move name, "Invalid planner · $file")
+            continue
+        }
+        if !archive(source) {
+            issues.insert(move name, "Could not save planner · $file")
+            continue
+        }
+        let _ = issues.remove(name)
+        let digest = source_digest(source)
+        let origin = "${saved.game}/BuildPlanner/$leaf"
         let profile = saved.profiles.get(name) ?? Character {}
         let previous = profile.planner
         let key = progress_key(name, digest)
@@ -64,7 +74,7 @@ priv fn sync_planners(mut saved: Saved, names: Map<str, str>) -> u64 needs { std
         saved.profiles.insert(move name, move profile)
         saved.library.insert(move digest, guide.title.clone())
     }
-    missing
+    issues
 }
 
 priv struct Tracker {
